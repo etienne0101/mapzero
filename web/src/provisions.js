@@ -1,3 +1,4 @@
+import {portOf,portLevel} from './ports.js'
 import {pastureYield} from './pastures.js'
 import {shops,usableFloors} from './commerce.js'
 
@@ -67,6 +68,29 @@ export function provision(g,profiles){
  for(const [i,c] of g.camps.entries()){
   const l=c.balance=ledger[i]
   l.need=Math.max(0,l.need)
+  // Visiting ships are local ledger entries, never synthetic camps.
+  const port=portOf(c)
+  if(port!=null&&c.cells[port].channel!=null){
+   const profile=profiles[i],level=portLevel(c)
+   const incoming=[...g.transit,...g.mail].filter(m=>m.sea&&m.b===i&&m.due===g.day)
+   if(!incoming.length){
+    const room=12*level
+    const tourists=Math.min(room,8,2*level,Math.ceil(Math.sqrt(profile.appeal)))
+    const goods=[0,0,0,0,0]
+    const stock=c.stock??g.stock
+    const shortage=[14,12,6,4].map((q,k)=>q-stock[k])
+    const k=shortage.indexOf(Math.max(...shortage))
+    const space=40*level
+    goods[k]=Math.max(0,Math.min(space,shortage[k],level*2))
+    stock[k]+=goods[k]
+    const food=Math.max(0,Math.min(4*level,space-goods[k],l.need+tourists-l.harvest-l.imported-(c.food??0)))
+    if(tourists||food||goods[k]){
+     const {targets}=guests({...profile,places:0},tourists,g.day+i)
+     l.arrival={tourists,targets,goods,food}
+     l.need+=tourists;l.tourists+=tourists;l.imported+=food
+    }
+   }
+  }
   c.food=(c.food??0)+l.harvest+l.imported
   l.consumed=Math.min(c.food,l.need)
   c.food-=l.consumed

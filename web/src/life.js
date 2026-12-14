@@ -1,3 +1,4 @@
+import {urbanPlan,occupiedSeat,wornPaths} from './urban.js'
 import {breakers} from './coast.js'
 import {weather} from './weather.js'
 import {shops,residences,hallName,shopTitle,shopLevel} from './commerce.js'
@@ -58,12 +59,24 @@ function figures(scene){
  const finery=[0x1f2a44,0x4a1f2b,0x2c3b2e,0x5e4a86,0x7a2f3f,0xe8dcc4]
  function walker(id,phase,detail,sit,purpose,pushing=false){
   const notable=!purpose&&id>=300000
-  const swing=Math.sin(phase)*(1-sit),bob=.004*Math.abs(swing)-.013*sit,coat=notable?finery[id%finery.length]:coats[id%coats.length],face=skin[id%skin.length]
+  const dress=purpose==='sailor'?0x214766:purpose==='artisan'?0xa96736:purpose==='promenade'?finery[id%finery.length]:null
+  const swing=Math.sin(phase)*(1-sit),bob=.004*Math.abs(swing)-.013*sit,coat=dress??(notable?finery[id%finery.length]:coats[id%coats.length]),face=skin[id%skin.length]
   round(0,.009,0,.09,.008,.061,0x60563b)
   box(0,.105+bob,0,.052,.064,.039,coat,.061)
   round(0,.157+bob,.006,.048,.054,.048,face)
   if(!detail&&!sit){box(0,.048,0,.035,.08,.032,leather);return}
-  if(purpose==='student'){
+  if(purpose==='sailor'){
+   for(const k of [0,1,2])box(0,.086+bob+.015*k,.02,.048,.006,.004,linen)
+   part(2,0,.186+bob,0,.069,.018,.061,linen)
+   round(0,.198+bob,0,.016,.015,.016,0xbd3e36)
+  }else if(purpose==='artisan'){
+   box(0,.091+bob,.021,.043,.066,.008,leather)
+   box(0,.181+bob,.008,.059,.016,.059,0x423c32)
+  }else if(purpose==='promenade'){
+   box(0,.071+bob,0,.066,.06,.052,coat)
+   part(2,0,.183+bob,0,.081,.014,.074,linen)
+   box(0,.13+bob,.021,.045,.013,.01,0xd09c57)
+  }else if(purpose==='student'){
    box(0,.181+bob,0,.059,.015,.054,0x253956)
    box(0,.192+bob,0,.076,.007,.076,0x253956)
    box(0,.116+bob,-.026,.048,.055,.018,0x98532b)
@@ -183,7 +196,7 @@ function figures(scene){
    x=seat.x;y=seat.y;z=seat.z;yaw=seat.angle;u=Math.cos(yaw);v=Math.sin(yaw);size=1
    const s=seat.seed,gesture=Math.max(0,Math.sin(time*1.77+s*3))**4
    const face=skin[s%5]
-   box(0,.089,0,.049,.067,.042,coats[s%7],.12)
+   box(0,.089,0,.049,.067,.042,seat.score>61?finery[s%6]:coats[s%7],.12)
    round(0,.145-gesture*.005,.008,.05,.055,.052,face)
    round(0,.161,.003,.054,.03,.053,s%3?leather:wood)
    box(0,.053,.021,.043,.022,.063,0x3b4245)
@@ -284,7 +297,7 @@ function backdrop(renderer,overlay){
  }
 }
 
-export function life({root,camp,game,grid,scene,renderer,camera,sample,paint,draw,save,demo,wear}){
+export function life({root,camp,game,grid,scene,renderer,camera,sample,paint,draw,save,demo,wear,neighbourhood}){
  const overlay=new T.Scene(),people=figures(overlay),background=backdrop(renderer,overlay)
  const sun=new T.DirectionalLight(0xffefce,2.1)
  sun.position.set(-4,7,3)
@@ -294,6 +307,7 @@ export function life({root,camp,game,grid,scene,renderer,camera,sample,paint,dra
  hud.innerHTML=`<div><button class="run" title="Suspendre la circulation">Ⅱ</button>
  <button class="period" title="Passer au créneau suivant"></button>
  <details class="destinations"><summary>Accès</summary><div class="exits"></div></details>
+ <select class="atlas" aria-label="Quartiers et attractivité"><option value="">Quartiers</option><option value="home">Habitat</option><option value="shop">Commerces</option><option value="visit">Tourisme</option><option value="central">Centralité</option></select>
  <button class="density" aria-pressed="false">Flux</button></div>
  <small></small><div class="legend" hidden>Peu <i></i> Fréquenté</div>`
  root.append(hud)
@@ -353,7 +367,7 @@ export function life({root,camp,game,grid,scene,renderer,camera,sample,paint,dra
   if(previous===title)return
   previous=title
   get('.period').textContent=title
-  if(plan.trips.length)get('small').textContent=plan.employed+' / '+camp.pop+' en emploi · '+plan.carts+' convois'
+  if(plan.trips.length)get('small').textContent=(plan.urban.event?plan.urban.event+' · ':'')+plan.employed+' / '+camp.pop+' en emploi · '+plan.carts+' convois'
   get('.period').title=get('small').textContent+' · Passer au créneau suivant'
   get('small').title='Habitants affectés à un emploi accessible. Journée animée indépendante du bouton Jour suivant.'
  }
@@ -367,22 +381,28 @@ export function life({root,camp,game,grid,scene,renderer,camera,sample,paint,dra
   if(pending)return
   pending=idle?requestIdleCallback(()=>{pending=0;replan();draw()},{timeout:250}):setTimeout(()=>{pending=0;replan();draw()},40)
  }
+ const atlas=get('.atlas')
+ const updateMap=()=>paint.density(heat?plan.flow:null,plan.urban.areas,atlas.value)
  let diners=[],onscreen=[],fast=false
  function replan(){
   diners=[]
+  const urban=neighbourhood?.()??urbanPlan(camp,grid,game.day)
+  const oldPlan=plan
+  plan=trafficPlan(camp,grid,game,gates,urban)
   for(const key in camp.cells){
    const i=+key
-   if(!square(grid,camp.cells,i))continue
-   for(const {dining,a,b,side} of furniture(grid,camp.cells,i))if(dining){
+   if(camp.cells[i].id==='pedestrian'&&camp.cells[i].profile>=2)continue
+   if(!plan.roads.has(i)||!grid.lots[i].neighbors.some(j=>shops[camp.cells[j]?.id]?.terrace))continue
+   const area=urban.areas.get(i)
+   const demand=(plan.flow.get(i)?.foot??0)+Math.min(4,camp.pop/9)+(camp.balance?.tourists??0)
+   for(const {type,a,b,side} of furniture(grid,camp.cells,i))if(type==='table'&&shops[camp.cells[grid.lots[i].neighbors[side]]?.id]?.terrace){
     const [tx,tz]=grid.at(i,...offset(side,a,b))
     for(const s of [-1,1]){
      const [x,z]=grid.at(i,...offset(side,a+s*.092,b))
-     diners.push({x,z,y:sample(x,z),angle:Math.atan2(tx-x,tz-z),seed:i+diners.length})
+     diners.push({x,z,score:area?.score??30,event:area?.event,demand,y:sample(x,z),angle:Math.atan2(tx-x,tz-z),seed:i+diners.length})
     }
    }
   }
-  const oldPlan=plan
-  plan=trafficPlan(camp,grid,game,gates)
   plan.skip=rideSample(plan.trips)
   // Preserve steering and pedal phase across unrelated construction edits.
   if(oldPlan){
@@ -394,7 +414,7 @@ export function life({root,camp,game,grid,scene,renderer,camera,sample,paint,dra
     if(pose)motion.set(t,pose)
    }
   }
-  wear?.(plan.trails??[])
+  wear?.(wornPaths(camp,grid,plan.trails,game.day))
   hud.hidden=!!demo&&!camp.demo
   if(demo){time=atHour(7.6);heat=false;get('.density').setAttribute('aria-pressed','false');get('.legend').hidden=true}
   for(const {gate,link} of signs){
@@ -402,9 +422,28 @@ export function life({root,camp,game,grid,scene,renderer,camera,sample,paint,dra
    link.textContent=(gate.water?'⚓ ':gate.ground?'⇢ ':'↗ ')+gate.name+(trips.length?'  ·  ↓ '+arrivals+'  ↑ '+(trips.length-arrivals):'')
    link.title=arrivals+' arrivées, '+(trips.length-arrivals)+' départs · '+(gate.water?'Voir le port':gate.ground?'Chemin naturel':'Voir le boulevard')
   }
+  const centres=new Map()
+  for(const p of urban.areas.values()){
+   if(!camp.cells[p.i])continue
+   if(!centres.has(p.name)||p.score>centres.get(p.name).score)centres.set(p.name,p)
+  }
+  for(const link of hud.querySelectorAll('.district'))link.remove()
+  get('.destinations').hidden=!gates.length&&!centres.size
+  function focus(i,name){
+   const button=document.createElement('button')
+   button.className='district';button.textContent=name
+   button.onclick=()=>{
+    const {x,z}=grid.lots[i]
+    get('.destinations').open=false
+    hud.dispatchEvent(new CustomEvent('gate',{detail:{x,z,district:true}}))
+   }
+   get('.exits').append(button)
+  }
+  if(urban.host)focus(urban.host.i,'✦ '+urban.event)
+  for(const p of centres.values())focus(p.i,p.name+' · '+p.score+'/100')
   plan.carts=plan.trips.filter(t=>t.cargo).length
   if(!plan.trips.length)get('small').textContent='Relie maisons et emplois par une rue.'
-  paint.density(heat?plan.flow:null)
+  updateMap()
   previous='';status()
   stale=true
   if(!frame)frame=requestAnimationFrame(tick)
@@ -454,9 +493,9 @@ export function life({root,camp,game,grid,scene,renderer,camera,sample,paint,dra
    separate(actors,Math.max(1,Math.min(1.36,.98/camera.zoom)),motion,time)
    for(const {p,trip} of actors)people.actor(p,(p.deck??sample(p.x,p.z))+.012,trip,camera.zoom)
   }
-  if(!heat)for(const seat of onscreen){
+  if(!heat&&!light)for(const seat of onscreen){
    if(visible>=maxActors)break
-   people.diner(seat,time);visible++
+   if(occupiedSeat(seat,clockHour(time))){people.diner(seat,time);visible++}
   }
   if(!waves&&!climate.active()&&!old&&!visible&&!rebuild)return
   if(!waves&&!visible&&!climate.active()){renderer.render(scene,camera);stale=true;return}
@@ -496,16 +535,35 @@ export function life({root,camp,game,grid,scene,renderer,camera,sample,paint,dra
   const hour=clockHour(time)
   time=atHour([8,12,17,19].find(h=>h>hour+.1)??6.8);status();draw()
  }
+ atlas.onchange=()=>{
+  heat=!!atlas.value
+  get('.density').setAttribute('aria-pressed','false')
+  get('.legend').hidden=!heat
+  get('.legend').innerHTML='Faible <i class="appeal"></i> Fort'
+  updateMap();draw()
+ }
  get('.density').onclick=()=>{
+  if(atlas.value){atlas.value='';heat=false}
+  get('.legend').innerHTML='Peu <i></i> Fréquenté'
   heat=!heat;get('.density').setAttribute('aria-pressed',String(heat))
-  get('.legend').hidden=!heat;paint.density(heat?plan.flow:null);draw()
+  get('.legend').hidden=!heat;updateMap();draw()
  }
  connections()
  return {
   connections,population,show,climate,
+  get metric(){return atlas.value},
   gates:()=>gates,
   onGate:fn=>hud.addEventListener('gate',e=>fn(e.detail)),
   info(i){
+   const p=plan.urban.areas.get(i)
+   const value=this.detail(i)
+   if(!p)return value
+   const score=atlas.value||'score'
+   const prefix=p.name+' · '+(atlas.value?atlas.selectedOptions[0].textContent:'Attrait')+' '+p[score]+'/100'
+   const peak=plan.peak.get(i)
+   return [prefix,p.event,value,peak?'Pic à '+(6+peak.indexOf(Math.max(...peak)))+' h':''].filter(Boolean).join(' · ')
+  },
+  detail(i){
    const f=plan.flow.get(i)
    const plaza=square(grid,camp.cells,i)
    if(f)return (plaza?'Place · ':'')+(f.foot+f.carts)+' passages / jour · '+(f.bikes??0)+' à vélo · '+f.carts+' livraisons'

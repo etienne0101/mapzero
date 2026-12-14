@@ -28,9 +28,13 @@ export function paving(camp,material,grid,desert=false,waterColor=0x458997,coast
  const counts=new Uint8Array(rows*256)
  const volume=new T.DataTexture(counts,256,rows,T.RedFormat)
  volume.needsUpdate=true
- function density(flow){
+ const thematic={value:false}
+ function density(flow,areas,metric){
+  thematic.value=!!metric
   counts.fill(0)
-  if(flow){
+  if(metric){
+   for(const [i,p] of areas)if(!camp.field.water[grid.lots[i].r]||camp.cells[i])counts[i]=Math.max(1,Math.round(2.55*p[metric]))
+  }else if(flow){
    let peak=6
    for(const {foot,carts} of flow.values())peak=Math.max(peak,foot+2*carts)
    for(const [i,{foot,carts}] of flow)counts[i]=Math.round(255*Math.sqrt((foot+2*carts)/peak))
@@ -76,6 +80,7 @@ export function paving(camp,material,grid,desert=false,waterColor=0x458997,coast
      linkPixels[k+j]=Math.max(kindOf(cells,a),kindOf(cells,b))
     }
    })
+   if((type===3||type===7)&&(p?.profile||paint.areas?.get(i)?.score>51))pixels[k+1]|=64
    pixels[k+3]=Number(lot.open)+(patch&&(patch[i]||pixels[k]!==saved[k])?4:0)
 
   }
@@ -113,6 +118,7 @@ export function paving(camp,material,grid,desert=false,waterColor=0x458997,coast
      }
     }`)
   shader.uniforms.shore={value:shore};shader.uniforms.seaColor={value:new T.Color(waterColor)}
+  shader.uniforms.thematic=thematic
   shader.uniforms.volume={value:volume}
   shader.uniforms.lots={value:texture};shader.uniforms.links={value:links};shader.uniforms.hoverLots={value:hover};shader.uniforms.hoverColor={value:tint};shader.uniforms.cursor={value:cursor}
   shader.vertexShader='attribute float lotIndex; varying float plot; varying vec2 parcel; varying vec3 worldPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
@@ -128,6 +134,7 @@ export function paving(camp,material,grid,desert=false,waterColor=0x458997,coast
    uniform sampler2D lots;
    uniform sampler2D links;
    uniform sampler2D volume;
+   uniform bool thematic;
    uniform vec4 hoverLots;
    uniform vec3 hoverColor;
    uniform vec3 cursor;
@@ -293,8 +300,12 @@ export function paving(camp,material,grid,desert=false,waterColor=0x458997,coast
       }
 
      }
+     if((kind==3||kind==7)&&(dataLot.y&64)!=0&&d>.36){
+      float trim=1.-smoothstep(.004,.015,abs(d-.408));
+      col=mix(col,vec3(.81,.706,.523),nearView*(.18+.55*trim));
+     }
      float load=texelFetch(volume,ivec2(cellId%256,cellId/256),0).r;
-     if(load>0.){
+     if(!thematic&&load>0.){
       vec3 ramp=mix(vec3(.03,.61,.58),vec3(1.,.63,.07),smoothstep(.15,.62,load));
       col=mix(col,mix(ramp,vec3(.90,.065,.024),smoothstep(.62,1.,load)),.8);
      }
@@ -303,6 +314,14 @@ export function paving(camp,material,grid,desert=false,waterColor=0x458997,coast
     if(snow>0. && wet<.45){
      float drift=.79+.11*sin(worldPoint.x*2.+worldPoint.z)+.1*grain;
      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.84,.91,.99),snow*drift*(kind==0||kind==8?1.:.56));
+    }
+    if(thematic){
+     float score=texelFetch(volume,ivec2(cellId%256,cellId/256),0).r;
+     if(score>0.){
+      vec3 hue=mix(vec3(.67,.133,.078),vec3(.96,.71,.28),smoothstep(.03,.52,score));
+      hue=mix(hue,vec3(.026,.57,.44),smoothstep(.52,.96,score));
+      diffuseColor.rgb=mix(diffuseColor.rgb,hue,.71);
+     }
     }
     if(dataLot.w>=4)diffuseColor.rgb=mix(naturalGround,mix(diffuseColor.rgb,hoverColor,.18),.73);
     else if(dataLot.w>=2)diffuseColor.rgb=mix(diffuseColor.rgb,hoverColor,.39+.33*smoothstep(.455,.5,edge));

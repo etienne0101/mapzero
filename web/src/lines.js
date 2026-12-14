@@ -121,12 +121,12 @@ export function traceLine(grid,cells,start,end,id){
 
 // A* on lot centres for single-width roads. Prefer straight runs, leave
 // existing paving intact and never charge it again at a junction.
-export function traceStreet(grid,cells,start,end,id,free=false){
- const diagonal=free||id==='cycleway'
+export function traceStreet(grid,cells,start,end,id,free=false,steps=false){
+ const diagonal=!steps&&free||id==='cycleway'
  const queue=new TinyQueue([],(a,b)=>a.score-b.score||a.rest-b.rest)
  const best=new Map()
  const dx=end.col-start.col,dz=end.row-start.row,len=Math.hypot(dx,dz)||1
- const usable=l=>(l?.open||id==='cycleway'&&l?.gentle)&&(!cells[l.i]||isStreet(cells[l.i].id))
+ const usable=l=>(l?.open||steps&&id==='pedestrian'&&l?.stair||id==='cycleway'&&l?.gentle)&&(!cells[l.i]||isStreet(cells[l.i].id))
  if(!usable(start)||!usable(end))return {error:'Choisis un terrain libre ou une voie.'}
  queue.push({v:start,score:0,cost:0})
  while(queue.length){
@@ -171,4 +171,75 @@ export function traceStreet(grid,cells,start,end,id,free=false){
   }
  }
  return {error:'Passage bloqué · Rapproche le point d’arrivée'}
+}
+
+// Trace a short list of lattice control points into one atomic quote.
+// Each leg sees earlier links, including both halves of diagonal joins.
+export function composeStreet(grid,cells,a,b,id,mode,free=false,steps=false){
+ if(!mode||steps)return traceStreet(grid,cells,a,b,id,free,steps)
+ const x=b.col-a.col,z=b.row-a.row,d=Math.hypot(x,z)
+ const error='Tracé impossible ici'
+ if(d<2||!grid.lotAt)return {error}
+ const lot=(u,v)=>grid.lotAt(Math.round(u),Math.round(v))
+ const legs=[]
+ if(mode==='parallel'){
+  const dx=Math.round(-3*z/d),dz=Math.round(3*x/d)
+  legs.push([a,b],[lot(a.col+dx,a.row+dz),lot(b.col+dx,b.row+dz)])
+ }else{
+  const count=mode==='round'?Math.min(48,Math.ceil(d*4)):Math.min(14,Math.ceil(d/2))
+  let last=mode==='round'?b:a
+  for(let k=1;k<=count;k++){
+   const t=k/count,theta=2*Math.PI*t
+   const u=mode==='round'?Math.cos(theta):t
+   const v=mode==='round'?Math.sin(theta):(mode==='left'?-1:1)*t*(1-t)
+   const next=lot(a.col+x*u-z*v,a.row+z*u+x*v)
+   if(last!==next)legs.push([last,next])
+   last=next
+  }
+ }
+ const draft=Object.create(cells),patch={},path=[]
+ for(const [start,end] of legs){
+  if(!start||!end)return {error}
+  const leg=traceStreet(grid,draft,start,end,id,true)
+  if(!leg.patch)return {error:leg.error||error}
+  Object.assign(draft,leg.patch);Object.assign(patch,leg.patch)
+  path.push(...leg.path)
+ }
+ const count=Object.keys(patch).filter(i=>!cells[i]).length
+ return {count,patch,path,error:Object.keys(patch).length?'':'Voie déjà construite.'}
+}
+
+// Follow a persistent footpath between forks. Stop at fences, water and
+// occupied lots. Existing streets are never overwritten or rebilled.
+export function improveTrail(c,grid,start){
+ const links=new Map()
+ for(const [i,j] of c.footprints??[]){
+  if([i,j].some(k=>c.cells[k]||!grid.lots[k]?.open))continue
+  for(const [a,b] of [[i,j],[j,i]]){
+   if(!links.has(a))links.set(a,[])
+   links.get(a).push(b)
+  }
+ }
+ if(!links.has(start))return {error:'Pas de sentier sur cette case'}
+ const patch={},path=[start],seen=new Set(path)
+ for(const i of path){
+  const neighbors=links.get(i)
+  if(i!==start&&neighbors.length>2)continue
+  for(const j of neighbors){
+   if(seen.has(j))continue
+   const l=grid.lots[i]
+   if(!l.neighbors.includes(j)){
+    const v=l.corners.find(v=>v.faces.includes(j))
+    if(!v||v.faces.some(n=>!grid.lots[n].open||c.cells[n]&&!isStreet(c.cells[n].id)))continue
+    for(const [a,b] of [[i,j],[j,i]]){
+     const p=patch[a]??={id:'path',h:1}
+     ;(p.oblique??=[]).push(b)
+    }
+   }
+   path.push(j);seen.add(j)
+  }
+ }
+ if(path.length<2)return {error:'Tracé impossible ici'}
+ for(const i of path)patch[i]??={id:'path',h:1}
+ return {path,count:path.length,patch}
 }

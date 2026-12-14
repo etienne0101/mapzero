@@ -207,6 +207,7 @@ function assemble(camp,faces,hubs,twist){
   if(!lot.open&&inside[r]&&!blocked.has(r)&&!field.water[r]){
    const adjacent=[r-1,r+1,r-N,r+N]
    const h=field.h[r]
+   lot.stair=adjacent.every(j=>!field.water[j]&&Math.abs(field.h[j]-h)<=5)
    lot.gentle=adjacent.filter(j=>site.mask[j]&&!field.water[j]).length>=2&&
     adjacent.every(j=>!field.water[j]&&Math.abs(field.h[j]-h)<=3.25)
   }

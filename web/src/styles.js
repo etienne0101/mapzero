@@ -1,6 +1,7 @@
 // Palettes are artistic interpretations of vernacular building families.
 // wall finish, roof finish, trim, rise per half span, facade treatment, gable
 const palette={
+ paris:['Haussmannien',0xdecbb0,0x465469,0x344345,.42,'ashlar',false],
  loire:['Tuffeau et ardoise',0xe9d8b3,0x435365,0x52675d,.46,'stone',false],
  breton:['Granit breton',0xb7ad99,0x374452,0x305775,.48,'stone',true],
  normand:['Pans de bois normands',0xedddbb,0x535759,0x57382e,.51,'frame',false],
@@ -38,7 +39,7 @@ const palette={
 }
 export const styles=Object.fromEntries(Object.entries(palette).map(([id,[name,wall,roof,trim,rise,kind,gable]])=>[id,{id,name,wall,roof,trim,rise,kind,gable}]))
 const families={
- FR:{breton:'22 29 35 56',normand:'14 27 50 61 76',alsace:'67 68',alpine:'05 38 73 74 39 25',brique:'59 62 80 02',basque:'64',provence:'06 04 13 83 84 30 34 11 26 07 2A 2B 66',po:'31 81 82',loire:''},
+ FR:{paris:'75 92 93 94',flamand:'59',breton:'22 29 35 56',normand:'14 27 50 61 76',alsace:'67 68',alpine:'05 38 73 74 39 25',brique:'62 80 02',basque:'64',provence:'06 04 13 83 84 30 34 11 26 07 2A 2B 66',po:'31 81 82',loire:''},
  IT:{alpine:'AO BZ TN SO BL VB',ligure:'GE SV SP IM',po:'MI BO PD CR LO MN MO VR TV RO FE PR PC RE RA BS BG VA PV TO VI MB VE NO',apulia:'LE BR FG BA BT TA',provence:'PA ME CT AG TP SR NA SA',tuscan:''},
  DE:{bavaria:'BY',baltic:'HH HB SH NI MV',brique:'BB BE',danube:'SN ST',fachwerk:''},
  ES:{basque:'SS VI BI NA',breton:'PO C LU OR O',catalan:'GI L T B',south:'GR SE CO AL CA H MA J CE ML',provence:'V CS A PM MU',castile:''},
@@ -48,7 +49,7 @@ const families={
 const countries={
  alpine:'CH LI AD',bavaria:'AT',brique:'BE',flamand:'NL',fachwerk:'LU',red:'NO SE FI IS FO DK',east:'LT LV EE RU BY UA PL',danube:'CZ SK HU SI HR RO MD RS BG BA ME AL MK XK',greek:'GR CY MT TR',england:'GB',thatch:'IE',tuscan:'SM VA MC',south:'PT',andes:'PE BO EC CL',adobe:'MX AR UY PY',creole:'BR CO VE GY SR BZ CR CU DO SV GT HT HN NI PA BS JM TT BB GD LC VC DM AG KN PR',cabin:'GL'
 }
-const variants={quebec:'cottage cabin',cottage:'cabin maritime',cabin:'cottage prairie',maritime:'cottage cabin',prairie:'cabin cottage',loire:'normand provence',alpine:'bavaria breton',alsace:'fachwerk loire',provence:'tuscan south',po:'tuscan alpine',baltic:'fachwerk flamand',bavaria:'fachwerk alpine',basque:'catalan castile',south:'castile catalan',breton:'normand loire',fachwerk:'bavaria baltic',tuscan:'po ligure',castile:'south catalan',creole:'cottage adobe'}
+const variants={paris:'loire flamand',flamand:'brique paris',brique:'flamand paris',quebec:'cottage cabin',cottage:'cabin maritime',cabin:'cottage prairie',maritime:'cottage cabin',prairie:'cabin cottage',loire:'normand provence paris',alpine:'bavaria breton',alsace:'fachwerk loire',provence:'tuscan south',po:'tuscan alpine',baltic:'fachwerk flamand',bavaria:'fachwerk alpine',basque:'catalan castile',south:'castile catalan',breton:'normand loire',fachwerk:'bavaria baltic',tuscan:'po ligure',castile:'south catalan',creole:'cottage adobe'}
 // Decode only polygons intersecting the requested point. Older
 // cached copies of the region file still contain coordinate arrays.
 export function ring(encoded){
@@ -90,7 +91,7 @@ export function options(code='',lat=0){
  if(country==='GB'&&lat>55)id='breton'
  id??=Math.abs(lat)>50?'cabin':'local'
  const extras=variants[id]?.split(' ')||[...Object.keys(families[country]||{}),'local',Math.abs(lat)>45?'east':'provence']
- return [...new Set([id,...extras])].slice(0,3)
+ return [...new Set([id,...extras])].slice(0,id==='loire'?4:3)
 }
 let data
 export async function region(center){

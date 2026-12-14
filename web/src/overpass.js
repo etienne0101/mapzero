@@ -53,7 +53,7 @@ export function overpass(c,grid,a,b,id,span,sample,{bridgeGrade=25,stoneLimit=13
  if(len*S>span)return {error:'Portée maximale · '+span+' m'}
  const run=chord(grid,a,b)
  if(run.at(-1)?.lot!==b)return {error:'Tracé hors du territoire.'}
- const n=Math.ceil(len*4),step=len/n,grade=bridgeGrade/100,width=id==='boulevard'?1.36:id==='path'?.72:1
+ const n=Math.ceil(len*4),step=len/n,grade=bridgeGrade/100,width=id==='boulevard'?1.36:id==='path'?.72:id==='pedestrian'?.56:1
  const points=[],patch={},fly='p'+a.i+'-'+b.i
  const ends=new Set([a.i,b.i])
  const nearby=new Set()
@@ -101,7 +101,7 @@ export function overpass(c,grid,a,b,id,span,sample,{bridgeGrade=25,stoneLimit=13
 
 // Adjacent strips share their cross section, including the curb and the
 // centre line. This avoids gaps and overlapping planks at changes of slope.
-export function drawOverpass({points,width,id,kind},sample,put){
+export function drawOverpass({points,width,id,kind,covered},sample,put){
  const stone=kind!=='wood',rail=stone?0xa38f79:0x67442f
  const vertices=[],colors=[],n=points.length-1
  const frames=points.map((p,k)=>{
@@ -121,6 +121,15 @@ export function drawOverpass({points,width,id,kind},sample,put){
  const trim=stone?[.39,.315,.238]:[.195,.089,.04]
  for(let k=1;k<=n;k++){
   const a=frames[k-1],b=frames[k]
+  if(covered){
+   for(const s of [-1,1]){
+    panel(a(s*1.08,.422),a(0,.537),b(s*1.08,.422),b(0,.537),k%2?[.09,.146,.17]:[.11,.17,.19])
+    if((k-1)%4===0||k===n){
+     const [x,y,z]=(k===n?b:a)(s*.92)
+     put(0,x,y,z,.042,.445,.042,0x365349)
+    }
+   }
+  }
   const strip=(l,r,color,h=0)=>panel(a(l,h),a(r,h),b(l,h),b(r,h),color)
   if(id==='cycleway'){
    const t=k%2?1:.97

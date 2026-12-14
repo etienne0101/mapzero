@@ -1,3 +1,4 @@
+import {profiles,urbanPlan,streetscape,fair} from './urban.js'
 import {shoreRock,granite} from './coast.js'
 import {overpass,drawOverpass} from './overpass.js'
 import {textiles} from './festoons.js'
@@ -27,7 +28,7 @@ import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
 import {ids,X,Y,average,outline,territory,neighbours} from './land'
 
 import {townMesh,convert,sample as elevate,raster} from './mesh.js'
-import {isLine,traceLine,traceStreet,hasEdge,edgeDistance,streetMask,walk} from './lines.js'
+import {isLine,traceLine,composeStreet,improveTrail,hasEdge,edgeDistance,streetMask,walk} from './lines.js'
 import {isStreet} from './streets.js'
 import {paving,warpInstances} from './paving.js'
 import {architecture} from './architecture.js'
@@ -167,6 +168,9 @@ export function village(root,camp,onBuild,preview=false,tool=()=>({}),play){
  shapes[15].userData.surface=warp.glazing
  const objects=new T.Group(),ghosts=new T.Group(),forest=new T.Group()
  const buildings=new T.Group(),streets=new T.Group(),plots=new Map()
+ const festival=new T.Group()
+ objects.add(festival)
+ let urban
  const trails=new T.Group()
  objects.add(buildings,streets,trails)
  scene.add(objects,ghosts,forest)
@@ -194,7 +198,7 @@ export function village(root,camp,onBuild,preview=false,tool=()=>({}),play){
   if(buildShell&&active>=0&&shape===6&&(w===.946||w===.994))envelope(x,y,z,.9,.86,.9)
   if(buildShell&&active>=0&&!shape&&w===1&&(d===1||d===.3)&&Number.isInteger(x)&&Number.isInteger(z))envelope(x,y,z,w,h,d)
   if(active>=0){x-=X(active);z-=Y(active)}
-  const detail=buildShell&&Math.min(w,h,d)<.011?'fine':shape===15||Math.max(w,h,d)<.32||Math.min(w,h,d)<.061
+  const detail=buildShell&&(Math.min(w,h,d)<.013||Math.max(w,h,d)<.075)?'fine':shape===15||Math.max(w,h,d)<.32||Math.min(w,h,d)<.061
   // Tiny round pieces reuse the existing low-poly solids, including
   // during motion. Keep table tops, tree trunks and lanterns together.
   if(shape===6&&Math.max(w,d)<.19)shape=11
@@ -240,11 +244,22 @@ export function village(root,camp,onBuild,preview=false,tool=()=>({}),play){
    for(let j=0;j<4;j++)if(cell.edges&(1<<j)){
     const e=grid.lots[i].edges[j]
     const u=[1,0,-1,0][j],v=[0,1,0,-1][j]
-    if(i===e.a&&(!external||i%3!==0))tree(.5*u,.5*v,1.04)
+    if(i===e.a&&(!external||i%3!==0)){
+     tree(.5*u,.5*v,1.04)
+     if(cell.profile===1)for(const s of [-1,1]){
+      const a=x+.5*u+s*.24*v,b=z+.5*v+s*.24*u,y=altitude(a,b)
+      put(5,a,y,b,.154,.124,.154,0x547735)
+      put(5,a,y+.09,b,.114,.062,.114,s>0?0xf4846f:0xfbe3af)
+     }
+    }
     if((l.col+l.row)%3===0&&!(bits&(1<<((j+2)%4)))&&!(cell.edges&(cell.edges-1)))lamp(-.31*u,-.31*v)
    }
   }
   if(external){if(cell.id==='boulevard'&&i%6===0)lamp(0,.36);return}
+  if(profiles[cell.id])streetscape(i,grid,cells,urban,
+   (k,a,h,b,w,t,d,color,r,roll)=>put(k,x+a,h,z+b,w,t,d,color,r,roll),
+   (a,b)=>altitude(x+a,z+b),(a,b,s)=>vertical?tree(b,a,s):tree(a,b,s),lamp)
+  if(cell.id==='pedestrian'&&cell.profile>=2)return
   furnish(grid,cells,i,(shape,dx,h,dz,w,t,d,c,angle)=>{
     const u=x+dx,v=z+dz
     if(c===0xffdd85&&target===real)paint.lamp(i,dx,dz)
@@ -287,24 +302,24 @@ export function village(root,camp,onBuild,preview=false,tool=()=>({}),play){
     const j=Math.max(1,Math.min(path.length-1,Math.round(k*(path.length-1)/(pts.length-1))))
     const use=seen.get(Math.min(path[j-1],path[j])*65536+Math.max(path[j-1],path[j]))??1
     const x=(p.x+q.x)/2,z=(p.z+q.z)/2,ya=sample(p.x,p.z),yb=sample(q.x,q.z)
-    const w=.09+.035*Math.min(6,use),tone=use>4?0xc2a77b:use>1?0xb39669:0xa58a62
+    const w=.047+.021*Math.min(12,use),tone=use>7?0xc2a77b:use>3?0xa79464:0x93a056
     put(0,x,(ya+yb)/2+.004,z,len+.04,.008,w,tone,Math.atan2(-(q.z-p.z),q.x-p.x),Math.atan2(yb-ya,len))
    }
   }
   real.flush(trails)
   active=prev
  }
- const activity=play&&life({root,camp,game:play.game,grid,scene,renderer,camera,sample,paint,draw,save:play.save,demo:play.demo,wear})
+ const activity=play&&life({root,camp,game:play.game,grid,scene,renderer,camera,sample,paint,draw,save:play.save,demo:play.demo,wear,neighbourhood:()=>urban})
  const climate=activity?.climate
  if(climate){
   paint.snow=climate.snow;paint.night=climate.dark
   warp.dark=climate.dark;warp.snow=climate.snow
  }
  const mist=new T.Fog(scene.background,140,165)
- activity?.onGate(({x,z,dx=0,dz=-1})=>{
+ activity?.onGate(({x,z,dx=0,dz=-1,district=false})=>{
   cancelAnimationFrame(orbitFrame)
   const outward=new T.Vector3(dx,0,dz).normalize()
-  controls.target.set(x,sample(x,z),z).addScaledVector(outward,1.8)
+  controls.target.set(x,sample(x,z),z).addScaledVector(outward,district?0:1.8)
   const delta=new T.Vector3(-outward.x+.24*outward.z,.52,-outward.z-.24*outward.x)
   camera.position.copy(controls.target).add(delta.setLength(140))
   camera.zoom=.665;camera.updateProjectionMatrix();controls.update();refresh()
@@ -655,6 +670,7 @@ export function village(root,camp,onBuild,preview=false,tool=()=>({}),play){
    for(const i of group)for(const v of grid.lots[i].corners)for(const j of v.faces)ring.add(j)
    let key=theme+'|'+group.join(',')+'|'
    for(const j of [...ring].sort((a,b)=>a-b))if(cells[j])key+=j+JSON.stringify(cells[j])
+   for(const i of group)key+=(urban.areas.get(i)?.score??0)>=50?'1':'0'
    let cached=buildingCache.get(key)
    if(cached){
     real.replay(cached.part)
@@ -669,7 +685,7 @@ export function village(root,camp,onBuild,preview=false,tool=()=>({}),play){
     real.replay(cached.part)
    }
    next.set(key,cached)
-  },sample,bases)
+  },sample,bases,urban)
   buildingCache=next
   buildShell=false
   if(roof){
@@ -700,8 +716,12 @@ export function village(root,camp,onBuild,preview=false,tool=()=>({}),play){
    }
    for(const entry of plots.values())entry.done=-1
   }
-  if(change==='post'||change==='day'&&(camp.balance?.river||activity?.gates().some(g=>g.water)))activity?.connections()
+  if(change==='post'||change==='port'||change==='remove'||change==='day'&&(camp.balance?.arrival||camp.balance?.river||activity?.gates().some(g=>g.water)))activity?.connections()
+  urban=urbanPlan(camp,grid,play?.game.day)
   activity?.population()
+  active=-1;recycle(festival)
+  fair(urban,grid,cells,put,sample,play?.game.day??1)
+  real.flush(festival)
   const styleChanged=lastStyle!==camp.style
   lastStyle=camp.style
   // Edits in the free workshop can replace the entire layout. During play
@@ -718,6 +738,7 @@ export function village(root,camp,onBuild,preview=false,tool=()=>({}),play){
    }
    shelters=play?.game&&!preview?encampment(play.game,camp,grid,undefined,5,clear):[]
    updateForest({...display,...Object.fromEntries([...shelters.map(s=>s.i),...reserved].map(i=>[i,{id:'shelter'}]))})
+   paint.areas=urban.areas
    paint.repaint(null,display)
    if(!isZone(change)||hadCourts||courts.length)refreshStreets(display)
    if(styleChanged||(!isZone(change)&&change!=='wall'))refreshBuildings()
@@ -1025,8 +1046,11 @@ export function village(root,camp,onBuild,preview=false,tool=()=>({}),play){
   let text='',error=''
   target=ghost
   if(routed(id)){
-   plan=t.elevated?overpass(camp,grid,origin,end,id,play.game.rules.span,sample,play.game.rules):id==='wall'?freeWall(grid,cells,origin,end):waterfront(id)?crossing(camp,grid,origin,end,id,play.game.rules.span,excluded??=neighbours(camp,play.game.camps).blocked,t.kind):(isLine(id)?traceLine:traceStreet)(grid,cells,origin,end,id,t.free)
+   plan=t.elevated?overpass(camp,grid,origin,end,id,play.game.rules.span,sample,play.game.rules):id==='wall'?freeWall(grid,cells,origin,end):waterfront(id)?crossing(camp,grid,origin,end,id,play.game.rules.span,excluded??=neighbours(camp,play.game.camps).blocked,t.kind):isLine(id)?traceLine(grid,cells,origin,end,id):composeStreet(grid,cells,origin,end,id,t.routeMode,t.free,id==='pedestrian'&&t.profile===3)
+   if(plan.deck&&id==='pedestrian'&&t.profile===2)plan.deck.covered=true
    if(id==='quay'&&plan.count)for(const {point} of Object.values(plan.patch))point.deck=sample(point.x,point.z)+.085
+   if(t.profile&&plan.patch)for(const [j,cell] of Object.entries(plan.patch))
+    if(cell.id===id&&!cells[j])cell.profile=t.profile
    const quote=t.quote(plan)
    error=quote.error
    if(plan.deck){
@@ -1084,11 +1108,13 @@ export function village(root,camp,onBuild,preview=false,tool=()=>({}),play){
   else{status.textContent='';status.classList.remove('invalid')}
   if(hit&&buildingTool(t)&&!erasing){
    const point=t.follow&&!t.porch&&!terrace(id)?guidedLot(grid,cells,hit):hit
-   showBuilding(new Map([[point.i,point]]),t);return
+   showBuilding(new Map([[point.i,point]]),t)
+   if(activity?.metric)status.textContent=activity.info(i)
+   return
   }
   const dock=id==='port'&&harbourMain==null&&berth(camp,grid.lots[i])
   const wing=id==='port'&&harbourMain!=null&&wingAt(camp,grid,grid.lots[i],harbourMain)
-  const free=id==='quay'?!!snapQuay(camp,grid,end):id==='port'?(dock&&!cells[i]||!!wing||cells[i]?.id==='port'&&cells[i].h<portMax):id==='remove'?!!cells[i]:(grid.lots[i]?.open||id==='cycleway'&&grid.lots[i]?.gentle)&&(!(isStreet(id)||isZone(id))||!cells[i])
+  const free=id==='quay'?!!snapQuay(camp,grid,end):id==='port'?(dock&&!cells[i]||!!wing||cells[i]?.id==='port'&&cells[i].h<portMax):id==='remove'?!!cells[i]:(grid.lots[i]?.open||id==='pedestrian'&&t.profile===3&&grid.lots[i]?.stair||id==='cycleway'&&grid.lots[i]?.gentle)&&(!(isStreet(id)||isZone(id))||!cells[i])
   const color=free||isLine(id)?0xffcc60:0xe7653f
   paint.tint.set(color);guideMat.color.set(color)
   if(e&&id==='remove'&&['wall','boulevard'].some(k=>hasEdge(cells,e,k))){
@@ -1140,6 +1166,13 @@ export function village(root,camp,onBuild,preview=false,tool=()=>({}),play){
     }
    }else if(activity&&id!=='remove')status.textContent=activity.info(i)
   }
+  if(hit&&id==='path'&&t.routeMode==='trail'&&!t.elevated){
+   const trail=improveTrail(camp,grid,i)
+   if(trail.patch)paint.mark(trail.path)
+   status.textContent=trail.error||'Aménager le chemin · '+trail.count+' cases · '+t.price(t.quote(trail))
+  }
+  if(hit&&!origin&&profiles[id]&&cells[i]?.id===id&&!t.elevated&&(cells[i].profile??0)!==t.profile)status.textContent='Cliquer pour modifier cette rue'
+  if(activity?.metric&&hit&&!origin&&id!=='remove')status.textContent=activity.info(i)
   if(id!=='nav'||!hit)draw()
  }
  function refresh(){if(sketch)cancelAnimationFrame(sketch.frame);sketch=null;origin=null;resetPlan();highlight(null)}
@@ -1167,11 +1200,19 @@ export function village(root,camp,onBuild,preview=false,tool=()=>({}),play){
    return
   }
   if(!hit)return
+  if(id==='path'&&tool().routeMode==='trail'&&!tool().elevated){
+   const trail=improveTrail(camp,grid,hit.i)
+   if(!trail.error&&onBuild(hit.i,grid,hit.edge,trail))refresh()
+   return
+  }
   const end=pointAt(hit,id)
   if(!origin){
+   if(!tool().elevated&&!tool().routeMode&&profiles[id]&&cells[hit.i]?.id===id&&(cells[hit.i].profile??0)!==tool().profile){
+    onBuild(hit.i,grid,hit.edge,{restyle:true});refresh();return
+   }
    if(id==='quay'&&!snapQuay(camp,grid,end)){status.textContent='Rapproche le départ de la rive';return}
    const blocked=tool().elevated?!end.open:id==='wall'?!grid.lots[end.i].open:id==='boulevard'?!end.faces.some(j=>grid.lots[j].open):
-    !(end.open||id==='cycleway'&&end.gentle)||cells[end.i]&&!(isStreet(id)&&isStreet(cells[end.i].id))
+    !(end.open||id==='pedestrian'&&tool().profile===3&&end.stair||id==='cycleway'&&end.gentle)||cells[end.i]&&!(isStreet(id)&&isStreet(cells[end.i].id))
    if(id!=='quay'&&blocked){
     status.textContent='Départ indisponible';return
    }
@@ -1207,6 +1248,7 @@ export function village(root,camp,onBuild,preview=false,tool=()=>({}),play){
    play?.begin();e.stopImmediatePropagation();canvas.setPointerCapture(e.pointerId)
    const hit=pick(e)
    if(erasing||!cells[hit?.i])stroke(hit,true)
+   else if(profiles[tool().id]&&cells[hit.i].id===tool().id)onBuild(hit.i,grid,hit.edge,{restyle:true})
    highlight(hit)
   }
  },true)

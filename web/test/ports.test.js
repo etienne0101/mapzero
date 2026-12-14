@@ -124,3 +124,22 @@ test('le surplus agricole utilise le chenal même sans camp destinataire',()=>{
  assert.ok(boats[1].start>boats[0].start+boats[0].duration)
  assert.equal(g.transit.length,0)
 })
+
+test('un seul camp accueille puis rembarque les touristes par la mer',()=>{
+ const g=initial(),c=camp(43.5)
+ g.camps.push(c)
+ c.cells[grid.hubs[0]]={id:'monument',h:1}
+ advance(g)
+ assert.equal(c.balance.arrival,undefined)
+ assert.equal(build(g,c,dock.i,'port',false,grid),'')
+ advance(g)
+ assert.equal(g.camps.length,1)
+ assert.equal(g.roads.length,0)
+ assert.ok(c.balance.arrival.tourists>0)
+ assert.ok(c.balance.arrival.goods.some(Boolean))
+ const gates=gatesFor(g,c,grid)
+ assert.ok(gates.every(g=>g.water))
+ const boats=trafficPlan(c,grid,g,gates).trips.filter(t=>t.boat&&t.visitors)
+ assert.equal(boats.length,2)
+ assert.ok(boats.find(t=>t.inbound).start<boats.find(t=>!t.inbound).start)
+})

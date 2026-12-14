@@ -478,3 +478,9 @@ dialog.stats p.ok{color:#9fd3a9;font-size:13px}
 .inside .hint .mode[aria-pressed=true]{background:#245749;color:#fff9e9}
 .pave.woodDeck{background:repeating-linear-gradient(145deg,#b6a58f 0 2px,#887867 2px 3px)}
 .save-tools{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:8px 0 22px}.save-tools select{width:auto}
+.inside .atlas,.inside .street-style{font:inherit;color:var(--ink);background:#fffdf5;border:1px solid #c9bc9e;border-radius:6px;padding:4px 6px;max-width:155px}
+.inside .movement .atlas{font-size:11px;max-width:99px}
+.inside .movement .legend i.appeal{background:linear-gradient(90deg,#ce5231,#ffdb89,#29967b)}
+.pave.greenway{background:linear-gradient(90deg,#628142 12%,#e1dac5 12% 29%,#ba7266 29% 71%,#e1dac5 71% 88%,#628142 88%)}
+@media(max-width:520px){.inside .movement .atlas{max-width:76px}.inside .street-style{max-width:113px}.inside .movement>div:first-child{gap:2px}}
+.inside .route-shape{background:#fffdf5;border:1px solid #c9bc9e;border-radius:6px;color:var(--ink);font:inherit;padding:4px;max-width:140px}.inside #dock .hint:has(.route-shape){flex-wrap:wrap;justify-content:center}

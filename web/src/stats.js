@@ -19,6 +19,7 @@ function details(g,c,open,esc){
   bar(l.consumed,l.need,'Repas servis')+
   '<div class="split"><ul><li>Récolte <b>+'+l.harvest+'</b></li><li>Importations <b>+'+l.imported+'</b></li><li>Vers les camps <b>−'+l.exported+'</b></li><li>Hors territoire <b>−'+(l.outside??0)+'</b></li></ul>'+
   '<ul><li>Repas servis <b>'+l.consumed+' / '+l.need+'</b></li><li>Touristes arrivés <b>'+l.tourists+'</b></li><li>Étudiants arrivés <b>'+l.students+'</b></li></ul></div>'+
+  (l.arrival?'<p>Escale extérieure · '+l.arrival.tourists+' touristes · '+l.arrival.food+' portions · '+l.arrival.goods.map((n,k)=>n?keys[k]+' +'+n:'').filter(Boolean).join(' ')+'</p>':'')+
   (l.livestock?'<p>Élevages · '+l.livestock+' portions comprises dans la récolte.</p>':'')+
   (l.externalGoods?.some(Boolean)?'<p>Matériaux exportés hors territoire · '+l.externalGoods.map((q,k)=>q?keys[k]+' '+q:'').filter(Boolean).join(' · ')+'</p>':'')+
   (l.freight?'<p>Départs hors territoire · '+l.river+' unités par bateau, '+(l.freight-l.river)+' par terre.</p>':'')+

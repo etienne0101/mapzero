@@ -235,3 +235,11 @@ L’anglais est sélectionné à la première visite. Dans ⚙, choisir Françai
 Le menu ⚙ permet de télécharger le jeu sauvegardé en JSON. Au retour au globe, choisir **Exporter et quitter** pour télécharger une copie. La fermeture directe de l’onglet utilise l’alerte standard du navigateur lorsque des changements restent à exporter. Le fichier contient la simulation et ses terrains. La caméra et la langue restent des préférences locales. Le jeu ne propose pas d’import de fichier.
 
 Pour publier une mise à jour depuis le dossier web avec le CLI Cloudflare connecté au bon compte et la variable de style configurée, exécuter `npm ci`, `npm test`, `npm run build`, puis `cf deploy dist --dry-run` et `cf deploy dist`. Seul le dossier dist est publié. Un push GitHub seul ne redéploie pas le jeu.
+
+### Vie des quartiers
+
+Dans **Accès**, choisir un quartier pour le cadrer ou l’événement du jour pour trouver ses étals. Le programme suit une semaine et dépend des lieux présents. Les cartes Habitat, Commerces, Tourisme et Centralité affichent une estimation locale sur 100. Survoler une rue pour consulter ses passages et son heure de pointe. L’horloge anime une journée, le bouton Jour suivant fait avancer les stocks, les fêtes et l’usure des sentiers.
+
+Dans **Voirie**, choisir un profil puis cliquer sur un tronçon existant pour le modifier. Les courbes et les voies parallèles se dessinent entre deux points. Pour un rond-point, indiquer le centre puis le rayon. La forme suit les parcelles disponibles. Pour une passerelle couverte, choisir Rue piétonne, Galerie couverte, puis Pont. Les escaliers épousent les pentes sèches admissibles. Pour transformer un sentier, sélectionner le chemin de terre puis Aménager le chemin.
+
+Les arrivées extérieures utilisent le port. Les escales apportent quelques matériaux manquants, des vivres et jusqu’à huit touristes selon les attractions. Les arrivées maritimes des camps du joueur sont prioritaires. Les destinations terrestres correspondent à des camps réellement fondés.

@@ -1,3 +1,4 @@
+import {profiles,restyle} from './urban.js'
 import {language,localize,translate} from './i18n.js'
 import {icon,toolButton,resource} from './hud.js'
 import {isShop} from './commerce.js'
@@ -47,6 +48,8 @@ document.addEventListener('change',e=>{
 
 let historyLog,dragging=false
 const finish={woodDeck:0,flowerDeck:0}
+const streetStyles={}
+let routeMode=''
 let followStreet=false
 let elevated=false,porchMode=false
 let tab='buildings',variant='vegetable',bridgeKind='wood',panel=false,snap=true,linear=false,folded=false
@@ -80,11 +83,12 @@ function toolbar(c){
  const ordinary=isStreet(selected)&&!isLine(selected)&&!crossing
  const arches=(tab==='buildings'||tab==='shops')&&g.catalog[selected]&&!['port','quarry','gold'].includes(selected)
  const porch=arches?btn('porch','Porche','mode','aria-pressed="'+porchMode+'"'):''
- const design=terrace(selected)?finishes[selected].map((label,k)=>btn('finish:'+k,label,'mode','aria-pressed="'+(finish[selected]===k)+'"')).join(''):arches&&!porchMode?btn('follow','Suivre la rue','mode','aria-pressed="'+followStreet+'"'):''
+ const design=profiles[selected]&&(!elevated||selected==='pedestrian'&&streetStyles.pedestrian===2)?'<select class="street-style" aria-label="Profil de rue">'+profiles[selected].map((name,k)=>'<option value="'+k+'" '+(k===(streetStyles[selected]??0)?'selected':'')+'>'+name+'</option>').join('')+'</select>':terrace(selected)?finishes[selected].map((label,k)=>btn('finish:'+k,label,'mode','aria-pressed="'+(finish[selected]===k)+'"')).join(''):arches&&!porchMode?btn('follow','Suivre la rue','mode','aria-pressed="'+followStreet+'"'):''
  const bridgeMode=isStreet(selected)&&!crossing?btn('elevated','Pont','mode','aria-pressed="'+elevated+'"'):''
- const hint=selected==='pasture'?'Clic pour ajouter une parcelle · Glisser pour délimiter un pré · Clic droit pour retirer':bridgeMode&&elevated?'Deux appuis · Pente maxi '+g.rules.bridgeGrade+' % · Pierre puis bois':terrace(selected)?'Glisser pour regrouper':arches&&followStreet&&!porchMode?'Glisser le long du trottoir':arches&&porchMode?'Clic pour percer · Glisser pour traverser ou prolonger · Clic droit pour refermer':!snap&&g.catalog[selected]&&!isStreet(selected)&&!isLine(selected)&&!isZone(selected)&&!['gold','port','quarry'].includes(selected)?'Glisser pour tracer · Clic pour surélever · Maj pour déplacer la vue':selected==='cycleway'?'Deux clics · Diagonales et trajets rapides à vélo':crossing?(selected==='bridge'?bridgeTypes[bridgeKind].name+' · Clique sur deux rives, dans n’importe quelle direction · '+g.rules.span+' m au plus':'Quai · Deux clics près de l’eau, même sur la mer'):selected==='port'?'Port · Clique à côté pour étendre, dessus pour surélever':selected==='quarry'?'Carrière · Clique sur une case libre pour extraire de la pierre':isLine(selected)||ordinary&&(linear||!snap||selected==='cycleway')?'A puis B · Maj au dernier clic pour continuer':isZone(selected)?'Deux coins opposés · Clic droit pour annuler':selected==='remove'?'Cliquer ou glisser pour effacer':tab==='shops'?'Gauche · Agrandir   /   Maison pour un logement   /   Droit · Retirer':ordinary?'Glisser pour tracer · Clic droit pour effacer':'Gauche · Bâtir ou surélever   /   Droit · Creuser ou retirer'
+ const hint=selected==='pasture'?'Clic pour ajouter une parcelle · Glisser pour délimiter un pré · Clic droit pour retirer':bridgeMode&&elevated&&selected==='pedestrian'&&streetStyles.pedestrian===2?'Passerelle couverte · Deux appuis':bridgeMode&&elevated?'Deux appuis · Pente maxi '+g.rules.bridgeGrade+' % · Pierre puis bois':terrace(selected)?'Glisser pour regrouper':arches&&followStreet&&!porchMode?'Glisser le long du trottoir':arches&&porchMode?'Clic pour percer · Glisser pour traverser ou prolonger · Clic droit pour refermer':!snap&&g.catalog[selected]&&!isStreet(selected)&&!isLine(selected)&&!isZone(selected)&&!['gold','port','quarry'].includes(selected)?'Glisser pour tracer · Clic pour surélever · Maj pour déplacer la vue':selected==='cycleway'?'Deux clics · Diagonales et trajets rapides à vélo':crossing?(selected==='bridge'?bridgeTypes[bridgeKind].name+' · Clique sur deux rives, dans n’importe quelle direction · '+g.rules.span+' m au plus':'Quai · Deux clics près de l’eau, même sur la mer'):selected==='port'?'Port · Clique à côté pour étendre, dessus pour surélever':selected==='quarry'?'Carrière · Clique sur une case libre pour extraire de la pierre':isLine(selected)||ordinary&&(linear||!snap||selected==='cycleway'||selected==='pedestrian'&&streetStyles.pedestrian===3)?'A puis B · Maj au dernier clic pour continuer':isZone(selected)?'Deux coins opposés · Clic droit pour annuler':selected==='remove'?'Cliquer ou glisser pour effacer':tab==='shops'?'Gauche · Agrandir   /   Maison pour un logement   /   Droit · Retirer':ordinary?'Glisser pour tracer · Clic droit pour effacer':'Gauche · Bâtir ou surélever   /   Droit · Creuser ou retirer'
  const toggle=btn('snap',icon('grid',15)+(snap?'Grille ✓':'Libre'),'mode','aria-pressed="'+snap+'" title="Grille ou tracé libre"')
  const mode=ordinary&&snap&&selected!=='cycleway'?btn('mode',icon(linear?'free':'route',15)+(linear?'Tracé libre':'Point à point'),'mode','title="Changer de tracé · X"'):''
+ const shape=ordinary&&!elevated&&!(selected==='pedestrian'&&streetStyles.pedestrian===3)?'<select class="route-shape" aria-label="Forme du tracé">'+[['','Standard'],['left','Courbe gauche'],['right','Courbe droite'],['parallel','Parallèle'],['round','Rond-point'],...(selected==='path'?[['trail','Aménager le chemin']]:[])].map(([key,name])=>'<option value="'+key+'" '+(routeMode===key?'selected':'')+'>'+name+'</option>').join('')+'</select>':''
  const action=toolButton('nav','Explorer · Échap','nav',folded?'chosen':'')+toolButton('undo','Annuler · ⌘ Z')+toolButton('redo','Rétablir · ⌘ Y')
  let items=''
  if(isZone(tab)){
@@ -110,10 +114,11 @@ function toolbar(c){
    for(const [k,t] of Object.entries(bridgeTypes))items+=btn('span:'+k,'<strong>'+esc(t.name)+'</strong><small>'+(why?'◇ '+esc(why):'≤ '+g.rules.span+' m · '+price({cost:t.cost}))+'</small>',selected==='bridge'&&bridgeKind===k?'gold':'',why?'disabled':'')
    continue
   }
-  items+=btn('choose:'+id,sample+'<strong>'+esc(b.name)+'</strong>'+'<small>'+(why?'◇ '+esc(why):(width?width+' · ':'')+costMarkup(b))+'</small>',id===selected?'gold':'',why?'disabled':id==='quarry'?'title="Carrière · R"':'')
+  if(id==='cycleway')items+=btn('greenway','<i class="pave greenway"></i><strong>Grande route cyclable</strong><small>Trottoirs et arbres · '+costMarkup(b)+'</small>',selected===id&&streetStyles[id]===1?'gold':'',why?'disabled':'')
+  items+=btn('choose:'+id,sample+'<strong>'+esc(b.name)+'</strong>'+'<small>'+(why?'◇ '+esc(why):(width?width+' · ':'')+costMarkup(b))+'</small>',id===selected&&!(id==='cycleway'&&streetStyles[id]===1)?'gold':'',why?'disabled':id==='quarry'?'title="Carrière · R"':'')
  }
  const palette=folded?'':'<div class="palette">'+toolButton('prev','Outils précédents')+'<div class="items">'+items+'</div>'+toolButton('more','Outils suivants')+'</div>'
- return palette+'<div class="belt"><div class="edit">'+action+'</div><div class="switch">'+category+'</div>'+toolButton('choose:remove','Gomme · G','remove',selected==='remove'?'chosen':'')+'</div>'+(folded?'':'<div class="hint">'+toggle+bridgeMode+(bridgeMode&&elevated?'':mode)+porch+design+hint+'</div>')+'<small class="credit">© MapTiler · © OpenStreetMap contributors</small>'
+ return palette+'<div class="belt"><div class="edit">'+action+'</div><div class="switch">'+category+'</div>'+toolButton('choose:remove','Gomme · G','remove',selected==='remove'?'chosen':'')+'</div>'+(folded?'':'<div class="hint">'+toggle+bridgeMode+(bridgeMode&&elevated||routeMode?'':mode)+porch+design+shape+(shape&&routeMode?(routeMode==='round'?'Centre puis rayon':routeMode==='trail'?'Clique sur un sentier':'Départ puis arrivée'):hint)+'</div>')+'<small class="credit">© MapTiler · © OpenStreetMap contributors</small>'
 }
 let world,current=null,model,proposal,busy=false,request=0,zoom=1,selected='home',notice
 // Every pair of camps within reach gets a natural way, surveyed in the
@@ -335,8 +340,12 @@ async function enter(c){
  const [{village},code]=await Promise.all([import('./village'),c.code||region(c.center)])
  if(token!==request)return
  c.code=code;busy=false
- current=c;elevated=porchMode=false;panel=false;folded=false;selected='home';tab='buildings';historyLog=edits(c);dragging=false;render()
+ current=c;routeMode='';elevated=porchMode=false;panel=false;folded=false;selected='home';tab='buildings';historyLog=edits(c);dragging=false;render()
  function modify(i,grid,edge,plan,erase=false){
+  if(plan?.restyle){
+   if(!restyle(c.cells,grid,i,streetStyles[selected]??0).length)return false
+   save();model.redraw(selected);render();return true
+  }
   if(plan?.building){
    for(const j of i)c.cells[j]=plan.next.cells[j]
    c.stock=plan.next.stock
@@ -360,6 +369,7 @@ async function enter(c){
   for(const j of Array.isArray(i)?i:[i]){
    const error=j<0?'Hors du périmètre.':build(g,c,j,action,false,grid,edge)
    if(error){say(error);break}
+   if(streetStyles[action]&&c.cells[j]?.id===action)c.cells[j].profile=streetStyles[action]
    changed=true
   }
   if(changed&&action==='port')say((c.cells[i].wing!=null?'Aile du port niveau ':'Port niveau ')+c.cells[i].h+' · capacité totale '+portLevel(c)+' · Relie-le à une rue puis ouvre Routes, ports et poste.')
@@ -371,7 +381,7 @@ async function enter(c){
   const result=modify(...args)
   if(!dragging)historyLog.end()
   return result
- },false,()=>({id:selected,finish:finish[selected],follow:followStreet&&['buildings','shops'].includes(tab),elevated:elevated&&isStreet(selected)&&!['bridge','quay'].includes(selected),porch:porchMode&&!folded&&!!g.catalog[selected]&&['buildings','shops'].includes(tab)&&!['port','gold','quarry'].includes(selected),kind:selected==='bridge'?bridgeKind:variant,free:!snap,linear:linear||!snap||selected==='cycleway',unit:g.catalog[selected]?.cost,price,quote:plan=>quoteLine(g,c,selected,plan)}),{
+ },false,()=>({id:selected,profile:streetStyles[selected]??0,routeMode,finish:finish[selected],follow:followStreet&&['buildings','shops'].includes(tab),elevated:elevated&&isStreet(selected)&&!['bridge','quay'].includes(selected),porch:porchMode&&!folded&&!!g.catalog[selected]&&['buildings','shops'].includes(tab)&&!['port','gold','quarry'].includes(selected),kind:selected==='bridge'?bridgeKind:variant,free:!snap,linear:linear||selected==='pedestrian'&&streetStyles.pedestrian===3||!!routeMode||!snap||selected==='cycleway',unit:g.catalog[selected]?.cost,price,quote:plan=>quoteLine(g,c,selected,plan)}),{
   game:g,save,
   begin(){historyLog.begin();dragging=true},
   end(){historyLog.end();dragging=false;save();render()}
@@ -467,7 +477,7 @@ document.addEventListener('click',async e=>{
   break
  case 'ways':case 'shops':case 'buildings':case 'garden':case 'monument':{
   if(tab===kind&&!folded&&selected!=='remove'){navigate();break}
-  porchMode=false;folded=false;tab=kind
+  routeMode='';porchMode=false;folded=false;tab=kind
   const old=lastTool[tab]
   selected=old&&g.catalog[old]?.enabled&&!reason(g,current,old)?old:Object.keys(g.catalog).find(k=>g.catalog[k].enabled&&inTab(k)&&!reason(g,current,k))||'remove'
   if(isZone(selected))variant=old||(tab==='garden'?'vegetable':matching(current)[0])
@@ -479,7 +489,13 @@ document.addEventListener('click',async e=>{
   model.refresh();break}
  case 'variant':lastTool[tab]=variant=id;selected=tab;render();model.refresh();break
  case 'span':bridgeKind=id;selected=lastTool[tab]='bridge';folded=false;render();model.refresh();break
+ case 'greenway':
+  routeMode=''
+  streetStyles.cycleway=1;selected=lastTool.ways='cycleway';elevated=false;folded=false
+  render();model.refresh();break
  case 'choose':
+  routeMode=''
+  if(id==='cycleway')streetStyles[id]=0
   porchMode=false;folded=false;selected=id
   if(id!=='remove')lastTool[tab]=id
   render();model.refresh()
@@ -524,6 +540,13 @@ function input(name,v,min=0,max=9999,step=1){
  return '<input name="'+name+'" type="number" required value="'+v+'" min="'+min+'" max="'+max+'" step="'+step+'">'
 }
 function check(name,v){return '<input name="'+name+'" type="checkbox" '+(v?'checked':'')+'>'}
+dock.addEventListener('change',e=>{
+ if(e.target.matches('.route-shape')){routeMode=e.target.value;model.refresh();render();return}
+ if(!e.target.matches('.street-style'))return
+ streetStyles[selected]=+e.target.value
+ if(selected==='pedestrian'&&streetStyles.pedestrian===3)routeMode=''
+ model.refresh();render()
+})
 dock.addEventListener('wheel',e=>{
  const row=dock.querySelector('.items')
  if(row&&Math.abs(e.deltaY)>Math.abs(e.deltaX)){row.scrollLeft+=e.deltaY;e.preventDefault()}
