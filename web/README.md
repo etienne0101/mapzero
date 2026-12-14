@@ -45,8 +45,10 @@ Le bouton **Atelier** ouvre une maquette libre sans effet sur la partie. Choisir
 
 - À partir de 500 habitants dans le camp, **Bâtir** propose le manoir et le château. Les deux accueillent des habitants. Le manoir reçoit un fronton et des ailes à tourelles. Le château se pare de créneaux et de tours à bannière.
 - Une colonne résidentielle d’au moins trois niveaux forme une tourelle si elle dépasse ses quatre voisins du même bâtiment. En élargissant le dernier étage, on retrouve un toit commun.
+- En pente, les façades descendent jusqu’au sol. Les soupiraux, étages bas et portes suivent le relief sans ajouter de logements ni d’emplois.
+- En mode **Porche**, cliquer sur un bâtiment ou glisser en ligne droite à travers plusieurs cases bâties. Le passage emprunte d’abord le soubassement si la hauteur le permet. Sur terrain plat, une maison de plain-pied est soulevée sur une arcade. Le clic droit referme gratuitement un soubassement ou reconstruit un étage au prix habituel.
 - Sur trois cases de large avec au moins deux niveaux au centre, faire un clic droit sur la case centrale pour percer un porche. Les appuis latéraux peuvent être plus bas ou d’un autre type. Un seul côté dégagé suffit pour former une entrée couverte. Une annexe basse à l’arrière est conservée. Les niveaux supérieurs restent habitables et la circulation peut traverser le passage entre deux rues. Un second clic droit retire un étage. Le porche disparaît avec le dernier étage.
-- L’université développe un corps principal à coupole et des galeries communes. Pour reproduire la cour de l’Atelier, laisser l’intérieur du rectangle libre puis y planter un jardin ornemental.
+- L’université développe un corps principal à coupole et des galeries communes. Dans une aile qui ferme une cour, la gomme retire un niveau. Seul le mode **Porche** peut y ouvrir un passage. Pour reproduire la cour de l’Atelier, laisser l’intérieur du rectangle libre puis y planter un jardin ornemental.
 
 [Université](../captures/web/universite.jpg) · [Manoir](../captures/web/manoir.jpg) · [Château](../captures/web/chateau.jpg) · [Porche](../captures/web/porche.jpg)
 
@@ -90,9 +92,11 @@ Les commerces de prestige (**Bijouterie**, **Banque**, **Bureau de poste**, **É
 
 [Rue de prestige au nord](../captures/web/prestige-nord.jpg) · [Rue de prestige au sud](../captures/web/prestige-sud.jpg)
 
-Un terrain vide fermé de bâtiments sur ses quatre côtés devient un jardin de cour : pelouse, buis, fleurs, bassin ou arbre, banc. Un bâtiment plus bas entouré de bâtiments plus hauts devient un patio à l’étage : carreaux de terre cuite, pots, et deux voiles triangulaires tendues entre les murs. Entre deux bâtiments d’au moins trois niveaux de part et d’autre d’une rue, des guirlandes de fanions colorés ou parfois un drapeau s’accrochent, le plus souvent en diagonale, d’une façade à la suivante de l’autre côté, plus rarement face à face.
+Les espaces libres entourés de bâtiments deviennent des patios, même dans un îlot en L. La fontaine, les allées et les plantations s’adaptent au contour. Les porches donnent sur les sentiers. On peut toujours bâtir dans la cour ou y réserver un jardin. Un étage en retrait entouré de façades plus hautes peut aussi former un patio avec une trémie.
 
-[Jardin de cour](../captures/web/cour-jardin.jpg) · [Patio à voiles](../captures/web/patio.jpg) · [Guirlandes](../captures/web/guirlandes.jpg)
+Les voiles tendues ombragent les angles des cours. Des guirlandes ou des drapeaux relient les façades de part et d’autre des rues et boulevards, en général tous les trois ou quatre blocs. Les maisons déclinent trois finitions selon les matériaux du style régional. À partir de seize parcelles, les cathédrales disposent d’une façade à trois portails et de deux flèches. Les plus grandes ont aussi une flèche à la croisée du transept.
+
+[Patios](../captures/web/patios-fleuris.jpg) · [Rue pavoisée](../captures/web/rue-pavoisee.jpg) · [Grande cathédrale](../captures/web/cathedrale-gothique.jpg)
 
 ## Vie du camp
 
@@ -103,6 +107,20 @@ Un terrain vide fermé de bâtiments sur ses quatre côtés devient un jardin de
 - **Flux** colore la chaussée selon la fréquentation cumulée sur la journée. Une charrette compte pour deux passages à pied dans la couleur. L’échelle s’adapte à la rue la plus fréquentée, avec un minimum de six passages. Survoler une rue affiche les deux comptages séparés. Survoler une maison permet de voir les emplois de ses habitants.
 
 [Voir les déplacements](../captures/web/circulation.jpg) · [Voir la carte des flux](../captures/web/flux.jpg)
+
+### Vivres et visiteurs
+
+Clique sur le panier de la barre des ressources pour consulter le bilan du dernier jour. Chaque case de potager achevée fournit 8 portions par jour. Un habitant consomme une portion là où il passe la journée. Les cafés et bars demandent aussi une portion par étage commercial, les restaurants deux. Une pénurie déclenche une alerte sans réduire la population.
+
+Dans **Jardins → Prairie et élevage**, clique pour ajouter une case ou trace un rectangle en maintenant le bouton gauche. Les parcelles qui partagent un côté forment une exploitation. Chaque case fournit 5 portions par jour. Un abri en bois se place près de la rue et sert de point de collecte. Il occupe une case, puis deux à partir de 6 cases, quatre à partir de 20 et six à partir de 36 si la forme du pré le permet. Le clic droit retire une case. **Atelier → Bocage** permet de tester ces regroupements.
+
+La récolte fraîche nourrit d’abord les habitants et les visiteurs. Le surplus part vers les camps reliés selon leurs besoins, puis hors du territoire. Les importations et réserves antérieures restent disponibles pour les jours suivants. Le fret extérieur utilise les places encore disponibles au port (40 unités par niveau et par jour), puis la voie terrestre. Les exportations de matériaux concernent la production des ateliers après les expéditions et travaux du jour. Elles préservent les chantiers en cours, trois fois le coût unitaire maximal de chaque matériau, la production de base et l’or.
+
+Entre camps, les vivres sont retirés au départ et crédités à l’arrivée. Le calcul tient compte du fret déjà en route. Consulte **Routes, ports et poste** pour retrouver les cargaisons et les dates.
+
+Les universités attirent des étudiants, les monuments et les établissements de restauration des touristes. Clique sur le nom d’un camp voisin dans les commandes de circulation pour voir le passage d’un convoi. L’animation rejoue le trafic du jour. Seul **Jour suivant** actualise les stocks. Les tournées locales sont regroupées et plafonnées à 16 collectes et 20 livraisons visibles par camp. Les départs extérieurs sont représentés par au plus deux bateaux et trois convois terrestres échelonnés. Seul le trajet local est visible.
+
+[Arrivée au port](../captures/web/arrivee-port.jpg) · [Bilan des vivres](../captures/web/bilan-vivres.jpg)
 
 ### Logement, offre et demande
 
@@ -134,6 +152,7 @@ Les autres voies se dessinent au clic ou en glissant. **Point à point** permet 
 |---|---:|---:|---:|---:|
 | Chemin de terre | ½ | 0 | 1 | 0 |
 | Rue piétonne (pavés gris clair en épi) | ½ | 0 | 2 | 1 |
+| Piste cyclable | ½ | 1 | 2 | 0 |
 | Voie romaine | 1 | 0 | 4 | 0 |
 | Voie arborée | 1 | 3 | 2 | 0 |
 | Boulevard | 2 | 4 | 6 | 2 |
@@ -145,7 +164,7 @@ Le **Mur** suit le trait entre les deux clics, dans n’importe quelle direction
 
 [Voir le pont](../captures/web/pont.jpg) · [bois](../captures/web/pont-bois.jpg) · [pierre](../captures/web/pont-pierre.jpg) · [double](../captures/web/pont-double.jpg) · [sentes](../captures/web/sentiers.jpg) · [chemin naturel](../captures/web/chemin-naturel.jpg) · [le quai](../captures/web/quai.jpg) · [l’enceinte](../captures/web/enceinte.jpg)
 
-Les demi-voies sont centrées et réservent leur parcelle entière. Le boulevard mobilise deux parcelles. Pour enlever un tronçon, choisir **Gomme** et viser son bord. Les parcelles encore utilisées par un autre tronçon restent en place. Le terrain et la chaussée partagent le même maillage. La grille garde quatre voisins par parcelle, ce qui permet de longues rangées droites. Ses rangées ont des largeurs inégales et se courbent doucement selon les pentes, les rives et jusqu’à cinq centralités. Elle apparaît au survol sur une soixantaine de parcelles autour du curseur, puis s’efface. Les sauvegardes de l’ancienne grille sont replacées une fois à la position la plus proche. Le bouton **Quartier suivant** parcourt ces centres. Les adresses logiques des bâtiments restent stables, y compris après une extension. **Atelier → Quartier et voirie** présente les cinq revêtements ensemble.
+Les demi-voies sont centrées et réservent leur parcelle entière. Le boulevard mobilise deux parcelles. Pour enlever un tronçon, choisir **Gomme** et viser son bord. Les parcelles encore utilisées par un autre tronçon restent en place. Le terrain et la chaussée partagent le même maillage. La grille garde quatre voisins par parcelle, ce qui permet de longues rangées droites. Ses rangées ont des largeurs inégales et se courbent doucement selon les pentes, les rives et jusqu’à cinq centralités. Elle apparaît au survol sur une soixantaine de parcelles autour du curseur, puis s’efface. Les sauvegardes de l’ancienne grille sont replacées une fois à la position la plus proche. Le bouton **Quartier suivant** parcourt ces centres. Les adresses logiques des bâtiments restent stables, y compris après une extension. **Atelier → Quartier et voirie** présente les six revêtements ensemble.
 
 
 ## Jardins et monuments
@@ -183,15 +202,36 @@ Le terrain est découpé en secteurs de 12 unités. La caméra écarte les secte
 
 Chaque bâtiment est mis en cache avec son voisinage immédiat. Une construction ne régénère que les bâtiments dont une case ou un voisin change, et seuls les secteurs touchés repartent vers la carte graphique. Les trajets des habitants sont recalculés après l’affichage, quand le navigateur est libre.
 
-À caméra fixe, la ville et sa profondeur restent en cache. Pendant un déplacement de caméra, la ville et les personnages sont dessinés en un seul passage. Les personnages et les attelages partagent quatre ensembles de formes 3D. Seuls les trajets en cours dans le champ de la caméra sont dessinés, dans la limite de 128 à la fois. Les figurines se simplifient puis disparaissent en dézoomant. Le calcul de **Flux** conserve tous les trajets. Le [bilan de performance](PERFORMANCES.md) complète les [premiers essais de charge](PERF.md).
+À caméra fixe, la ville et sa profondeur restent en cache. Pendant un déplacement de caméra, la ville et les personnages sont dessinés en un seul passage. Les personnages et les attelages partagent quatre ensembles de formes 3D. Seuls les trajets en cours dans le champ de la caméra sont dessinés, dans la limite de 168 à la fois, convives compris. Les figurines se simplifient puis disparaissent en dézoomant. Le calcul de **Flux** conserve tous les trajets. Le [bilan de performance](PERFORMANCES.md) complète les [premiers essais de charge](PERF.md).
 
 ## Carrière et navigation
 
 - **R** sélectionne la carrière dès le premier jour. Le coût initial est de 8 bois. Survoler une parcelle libre pour voir le bâtiment avant de cliquer.
 - Dans **Bâtir → Port**, la caméra vise une rive disponible. Le premier quai coûte 14 bois et 10 pierres par défaut. Il suffit d’une eau libre devant la parcelle menant, à cinq cellules au plus, à un chenal qui atteint le bord du terrain étudié : un bras étroit ou une berge peu profonde conviennent.
-- Poser une rue contre chaque port et la prolonger vers les halles, les logements et les ateliers. Dans **Routes, ports et poste → Port**, choisir le deuxième camp et ouvrir la ligne. Les envois manuels peuvent inclure jusqu’à douze visiteurs disponibles. Les échanges automatiques démarrent au jour suivant.
+- Poser une rue contre chaque port et la prolonger vers les halles, les logements et les ateliers. Dans **Routes, ports et poste → Port**, choisir le deuxième camp et ouvrir la ligne. Les envois manuels peuvent inclure douze visiteurs disponibles par niveau, dans la limite de la capacité restante. Les échanges automatiques démarrent au jour suivant.
 - Le bouton ⚓ de la destination montre les mouvements du jour. Les voyageurs rentrent chez eux. Les réserves sont débitées au départ et créditées à l’arrivée, même si la ligne ferme en chemin. Les animations rejouent les événements de la journée sans modifier les stocks.
 - Ouvrir la ligne cherche un chenal continu sur les tuiles d’eau MapTiler : mers, lacs et fleuves. Le relevé est plus fin (1024 pixels) et le lissage ne garde un point que s’il reste sur l’eau, si bien qu’une ligne fluviale suit les méandres sans couper les boucles. Les lignes déjà ouvertes sont recalculées une fois en arrière-plan. Le tracé reste au milieu du lit, franchit une langue de terre de quelques pixels (écluse ou pont absents des données) et refuse un isthme large. Il est ensuite lissé en courbes et dessiné en pointillés sur le globe. Le délai suit cette distance navigable, à 60 km par jour.
-- Cliquer à nouveau sur un port l’agrandit, jusqu’au niveau 8 : embarcadère, entrepôt, phare, halle, navire à quai, puis hangars et marchandises. Toute parcelle de rive voisine d’un quai devient une **aile du port** (jetée, hangar, grue, piles de marchandises), elle-même agrandissable jusqu’au niveau 8. Le port s’étend ainsi le long de la rive autant qu’on veut. Le quai principal ne peut être retiré qu’après ses ailes. La capacité d’une ligne dépend du plus petit des deux ports, calculée sur la somme des niveaux du quai et des ailes : 40 marchandises et 12 voyageurs par jour et par niveau. Carrières et mines d’or s’agrandissent de la même façon, jusqu’à 7 gradins.
+- Cliquer sur le port le surélève, jusqu’au niveau 8 par case. Cliquer sur une case voisine l’étend le long de la côte, vers la terre ou en bordure d’eau. Le chenal d’arrivée reste dégagé. Les bâtiments partagent une orientation, un parvis et un phare. Retirer les ailes avant de supprimer le bâtiment principal. Le plus petit port détermine la capacité de la ligne, à raison de 40 marchandises et 12 voyageurs par jour et par niveau cumulé. Les carrières et mines d’or montent jusqu’à 7 gradins.
+- **Voirie → Quai** vise une rive proche. Deux clics près de l’eau suffisent, y compris en léger retrait ou dans l’eau. Le chemin s’adapte au rivage et réutilise les quais déjà construits. Les bancs alternent avec les palmiers en pot jusqu’à 50° de latitude absolue, puis avec des feuillus.
+- Un café, bar ou restaurant bordant une place aménage sa façade avec des tables. Les convives se voient en zoom rapproché. Le centre reste dégagé pour la circulation.
 
-[Port et ailes](../captures/web/port-ailes.jpg) · [Ligne sur le Rhône](../captures/web/rhone.jpg) · [Départ](../captures/web/port-depart.jpg) · [Arrivée](../captures/web/port-arrivee.jpg) · [Liaison en mer](../captures/web/liaison-mer.jpg) · [Liaison par le Rhône](../captures/web/liaison-fleuve.jpg)
+[Port et promenade](../captures/web/port-promenade.jpg) · [Mesures du rendu](PERFORMANCE.md) · [Ligne sur le Rhône](../captures/web/rhone.jpg) · [Départ](../captures/web/port-depart.jpg) · [Arrivée](../captures/web/port-arrivee.jpg) · [Liaison en mer](../captures/web/liaison-mer.jpg) · [Liaison par le Rhône](../captures/web/liaison-fleuve.jpg)
+
+## Tracé guidé, vélos et météo
+
+- **Grille** est activée par défaut. Clique dessus pour passer en mode **Libre**. Avec un outil de bâtiment ou de rue simple, glisse un coin du terrain pour ajuster toutes les parcelles qui le partagent. Le déplacement est limité à 41 % d’une case et les angles trop aigus sont refusés. Annuler et rétablir fonctionnent aussi sur les coins. Réactiver la grille conserve ces modifications.
+- **Voirie → Piste cyclable** se trace en deux clics, même en diagonale. Garde Maj au deuxième clic pour prolonger. Les autres rues simples acceptent aussi les diagonales en mode libre. Les boulevards conservent leur double emprise. Les trajets privilégient les pistes, avec un facteur de vitesse de 2,35 sur leur longueur. Des promenades animent aussi les pistes isolées à partir de trois cases dans les camps habités.
+- **Météo** règle la brume, la pluie, la neige et la nuit dans la vue du camp. Les flocons blanchissent progressivement les sols et les toits ordinaires. La pluie ou **Faire fondre** réduit la couverture. Ces réglages visuels sont indépendants du calendrier et réinitialisés à la fermeture de la vue.
+- Les figurines visibles sont prioritaires pendant les mouvements de caméra. Si le rendu ralentit, leur horloge se suspend. Aux carrefours saturés, le moteur sélectionne les vélos avant leur départ pour limiter les superpositions. **Flux** comptabilise tous les trajets.
+
+[Voir la piste de jour](../captures/web/piste-cyclable.jpg) · [Voir le quartier sous la neige de nuit](../captures/web/nuit-neige.jpg)
+
+## Partie en ligne et sauvegarde
+
+[Jouer sur Cloudflare](https://mapzero.etiennepichotdamon.workers.dev/)
+
+L’anglais est sélectionné à la première visite. Dans ⚙, choisir Français ou English. Le changement enregistre la partie puis recharge la page. Le stockage local du navigateur est propre à chaque origine, profil et appareil. Les parties de localhost restent donc séparées des parties en ligne.
+
+Le menu ⚙ permet de télécharger le jeu sauvegardé en JSON. Au retour au globe, choisir **Exporter et quitter** pour télécharger une copie. La fermeture directe de l’onglet utilise l’alerte standard du navigateur lorsque des changements restent à exporter. Le fichier contient la simulation et ses terrains. La caméra et la langue restent des préférences locales. Le jeu ne propose pas d’import de fichier.
+
+Pour publier une mise à jour depuis le dossier web avec le CLI Cloudflare connecté au bon compte et la variable de style configurée, exécuter `npm ci`, `npm test`, `npm run build`, puis `cf deploy dist --dry-run` et `cf deploy dist`. Seul le dossier dist est publié. Un push GitHub seul ne redéploie pas le jeu.

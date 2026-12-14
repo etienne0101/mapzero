@@ -5,7 +5,7 @@ import {defaults,initial as newGame,build} from './game.js'
 import {styles} from './styles.js'
 
 const plans={
- 'Université':['2222222','2.....2','2.....2','2223222'],'Commerces en étage':['23232'],'Maison à porche':['222'],'Manoir':['22222','32223'],'Château':['32223','2...2','2...2','32323'],'Heure de pointe':null,'Place des Halles':null,'Quartier et voirie':null,'Maison':['1'],'Angle':['11','1.'],'Carré':['11','11'],'Maison en T':['111','.1.','.1.'],
+ 'Bocage':null,'Cour fleurie':['11111','1...1','1...1','1...1','11111'],'Terrasse ombragée':['22222','21112','21112','21112','22222'],'Université':['2222222','2.....2','2.....2','2223222'],'Commerces en étage':['23232'],'Maison à porche':['222'],'Manoir':['22222','32223'],'Château':['32223','2...2','2...2','32323'],'Heure de pointe':null,'Place des Halles':null,'Quartier et voirie':null,'Maison':['1'],'Angle':['11','1.'],'Carré':['11','11'],'Maison en T':['111','.1.','.1.'],
  'Longère':['1111'],'Ailes en U':['1.1','1.1','111'],'Corps central':['121','121'],
  'Terrasse':['111','111','111'],'Patio':['222','212','222'],'Croix':['.1.','111','.1.'],
  'Hôtel particulier':['2222','2222'],'Tour et dépendances':['311','1..','11.']
@@ -32,8 +32,8 @@ export async function workshop(initial){
  const view=village(root.firstChild,camp,(i,grid,edge,_,erase)=>{
   if(camp.demo||i<0||!view.grid.lots[i]?.open||camp.cells[i]?.zone!=null)return
   if(erase)build(game,camp,i,'remove',false,grid,edge)
-  else if(!camp.cells[i])camp.cells[i]={id:plan.value==='Université'?'college':plan.value==='Château'?'castle':plan.value==='Manoir'?'manor':'home',h:1}
-  else if(camp.cells[i].h<7)camp.cells[i].h++
+  else if(!camp.cells[i])camp.cells[i]={id:plan.value==='Bocage'?'pasture':plan.value==='Université'?'college':plan.value==='Château'?'castle':plan.value==='Manoir'?'manor':'home',h:1}
+  else if(plan.value!=='Bocage'&&camp.cells[i].h<7)camp.cells[i].h++
   view.redraw()
  },true,()=>({}),{game,save(){},demo:true})
  function reset(){
@@ -45,7 +45,12 @@ export async function workshop(initial){
   notes.textContent=help;size.hidden=true
   const square=kind==='Place des Halles'
   camp.demo=square||kind==='Heure de pointe';camp.pop=camp.demo?36:0
-  if(camp.demo){
+  if(kind==='Bocage'){
+   const l=lots[grid.hubs[0]]
+   for(let x=-4;x<=4;x++)for(let z=-3;z<=3;z++)
+    camp.cells[grid.lotAt(l.col+x,l.row+z).i]={id:z===2?'path':'pasture',h:1}
+   notes.textContent='Bocage · Cliquer pour agrandir le pré · Clic droit pour diviser une parcelle'
+  }else if(camp.demo){
    const hub=lots[grid.hubs[0]]
    const place=(x,z,id,h=1)=>camp.cells[grid.lotAt(hub.col+x,hub.row+z).i]={id,h}
    if(square){
@@ -101,8 +106,8 @@ export async function workshop(initial){
    }
    trace('boulevard',-3,1,['straight','straight','straight','left','straight','straight','right','straight'])
    trace('wall',-3,-3,['straight','straight','right','straight','straight'])
-   for(const [k,id] of ['path','roman','avenue','pedestrian'].entries()){
-    let i=grid.nearest(-4+k*2.6,3,l=>!camp.cells[l.i])
+   for(const [k,id] of ['path','roman','avenue','pedestrian','cycleway'].entries()){
+    let i=grid.nearest(-4+k*2.1,3,l=>!camp.cells[l.i])
     for(let j=0;j<3;j++){
      if(i<0||camp.cells[i])break
      camp.cells[i]={id,h:1,vertical:true}

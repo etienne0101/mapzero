@@ -1,8 +1,8 @@
 import {N,dirs} from './land.js'
-export const roads=['path','pedestrian','roman','avenue','boulevard']
+export const roads=['path','pedestrian','roman','avenue','boulevard','cycleway']
 export const isStreet=id=>roads.includes(id)||id==='quay'||id==='bridge'
 export const footprint=(i,id,vertical)=>id==='boulevard'?[i,i+(vertical?1:N)]:[i]
-export const widthLabel=id=>id==='bridge'?'Rive à rive':id==='quay'?'Sur berge':['½ case','½ case','1 case','1 case','2 cases'][roads.indexOf(id)]
+export const widthLabel=id=>id==='bridge'?'Rive à rive':id==='quay'?'Sur berge':['½ case','½ case','1 case','1 case','2 cases','1 case'][roads.indexOf(id)]
 export function links(cells,i){
  const cell=cells[i]
  // East, south, west, north. An isolated segment gets its chosen axis.
@@ -21,4 +21,19 @@ export function strokeLots(a,b){
   path.push(k)
  }
  return path
+}
+
+// Shared by the façade and the trip planner. Prefer a regular street.
+export function streetDoor(grid,cells,i){
+ const sides=grid.lots[i].neighbors
+ let track
+ for(const j of sides){
+  const c=cells[j]
+  if(!c)continue
+  if(c.porch!=null){
+   if(c.porch===grid.lots[j].neighbors.indexOf(i)%2)return j
+  }else if(c.id==='cycleway')track??=j
+  else if(isStreet(c.id))return j
+ }
+ return track
 }

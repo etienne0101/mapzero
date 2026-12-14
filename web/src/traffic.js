@@ -1,9 +1,13 @@
+import TinyQueue from 'tinyqueue'
+import {pastures,pastureYield} from './pastures.js'
+import {portionsPerLot,kitchenDemand} from './provisions.js'
 import {groundRoute,smooth,footPace} from './footpaths.js'
 import {jobTable as jobs} from './society.js'
 import {portOf,approach} from './ports.js'
 import {shops,residences,isResidence,usableFloors} from './commerce.js'
 import {benchAt} from './squares.js'
-import {isStreet} from './streets.js'
+import {terrace} from './roadside.js'
+import {isStreet,streetDoor} from './streets.js'
 import {S} from './land.js'
 import {planEdge,appendEdge,hasEdge} from './lines.js'
 import {instalment} from './zones.js'
@@ -132,6 +136,10 @@ export function gatesFor(game,c,grid){
   const {x,z}=grid.lots[i],water=approach(c,i)
   gates.push({i,x,z,dx:water[0].x-x,dz:water[0].z-z,water,b,name:game.camps[b].name})
  }
+ if(c.balance?.river&&port!=null&&c.cells[port].channel!=null){
+  const {x,z}=grid.lots[port],water=approach(c,port)
+  gates.push({i:port,x,z,dx:water[0].x-x,dz:water[0].z-z,water,b:-1,name:'Hors territoire'})
+ }
  return gates
 }
 
@@ -148,24 +156,47 @@ export function streetGraph(grid,cells){
  const openSide=(i,side)=>cells[i].porch==null||cells[i].porch===side%2
  for(const i of roads)links.set(i,grid.lots[i].neighbors.filter((j,side)=>
   roads.has(j)&&openSide(i,side)&&openSide(j,grid.lots[j].neighbors.indexOf(i))))
+ // Quays and oblique bridges can cross a corner without a shared side.
+ for(const i of roads)for(const j of [cells[i].over?.b,cells[i].next,cells[i].join,...(cells[i].oblique??[]).filter(j=>cells[j]?.oblique?.includes(i))]){
+  if(!roads.has(j)||links.get(i).includes(j))continue
+  links.get(i).push(j);links.get(j).push(i)
+ }
  for(const i of roads)if(!component.has(i)){
   const queue=[i];component.set(i,i)
   for(const v of queue)for(const j of links.get(v))if(!component.has(j)){
    queue.push(j);component.set(j,i)
   }
  }
- // One breadth-first tree per origin serves every destination. Visiting
- // order is unchanged, so paths match a search stopped at the target.
+ // Share one tree per origin. Keep BFS for towns with uniform streets.
  const paths=new Map(),trees=new Map(),dense=new Map(),lots=[...roads]
  lots.forEach((i,k)=>dense.set(i,k))
  const near=lots.map(i=>links.get(i).map(j=>dense.get(j)))
+ const weighted=lots.some(i=>cells[i].over||cells[i].id==='cycleway'||cells[i].oblique?.length)
+ const weights=weighted&&lots.map((a,k)=>near[k].map(n=>{
+  const b=lots[n],p=grid.lots[a],q=grid.lots[b]
+  const cost=i=>cells[i].id==='cycleway'?1/2.35:1
+  return Math.hypot(p.x-q.x,p.z-q.z)*(cost(a)+cost(b))/2
+ }))
  function tree(a){
   let prev=trees.get(a)
   if(prev)return prev
   prev=new Int32Array(lots.length).fill(-2)
   const start=dense.get(a),queue=new Int32Array(lots.length)
   prev[start]=-1;queue[0]=start
-  for(let head=0,tail=1;head<tail;head++){
+  if(weighted){
+   const dist=new Float64Array(lots.length).fill(Infinity)
+   dist[start]=0
+   const heap=new TinyQueue([[start,0]],(a,b)=>a[1]-b[1])
+   while(heap.length){
+    const [i,d]=heap.pop()
+    if(d>dist[i])continue
+    near[i].forEach((j,k)=>{
+     const next=d+weights[i][k]
+     if(next>=dist[j])return
+     dist[j]=next;prev[j]=i;heap.push([j,next])
+    })
+   }
+  }else for(let head=0,tail=1;head<tail;head++){
    const i=queue[head]
    for(const j of near[i])if(prev[j]===-2){prev[j]=i;queue[tail++]=j}
   }
@@ -183,14 +214,32 @@ export function streetGraph(grid,cells){
  }
  function entrances(lots){
   const result=new Map()
-  for(const i of lots)for(const j of grid.lots[i].neighbors)if(roads.has(j)&&openSide(j,grid.lots[j].neighbors.indexOf(i))&&!result.has(component.get(j))){
-   result.set(component.get(j),{i,j})
+  for(const i of lots){
+   const j=streetDoor(grid,cells,i)
+   if(j!=null&&!result.has(component.get(j)))result.set(component.get(j),{i,j})
   }
   return result
  }
  return {roads,component,links,route,entrances}
 }
 
+// Offset a pedestrian's route before interpolation, keeping the same side
+// through bends instead of cutting diagonally across the bicycle lane.
+function sidewalkPoints(points,track){
+ const unit=(a,b)=>{
+  const dx=b.x-a.x,dz=b.z-a.z,n=Math.hypot(dx,dz)||1
+  return [dz/n,-dx/n]
+ }
+ return points.map((p,k)=>{
+  if(!track(k))return p
+  const a=points[k-1],b=points[k+1]
+  if(!a&&!b)return p
+  const u=a&&track(k-1)?unit(a,p):b?unit(p,b):unit(a,p)
+  const v=b&&track(k+1)?unit(p,b):u
+  const scale=.36/Math.max(1,1+u[0]*v[0]+u[1]*v[1])
+  return {...p,x:p.x+(u[0]+v[0])*scale,z:p.z+(u[1]+v[1])*scale}
+ })
+}
 export function trafficPlan(c,grid,game,gates=[]){
  const graph=streetGraph(grid,c.cells),{roads,links,component,entrances,route}=graph
  const homes=[],workplaces=[],visits=[],suppliers=[],sites=[],markets=[],people=[],trips=[],flow=new Map()
@@ -203,10 +252,11 @@ export function trafficPlan(c,grid,game,gates=[]){
  const depot=[...depots.values()].sort((a,b)=>distance(a)-distance(b))[0]
  for(const [key,cell] of Object.entries(c.cells)){
   const i=+key,{id,h,zone}=cell
-  if(isStreet(id)||id==='wall'||zone!=null&&zone!==i)continue
+  if(id==='pasture'||id==='span'||isStreet(id)||id==='wall'||zone!=null&&zone!==i)continue
   const z=c.zones?.[zone],doors=entrances(z?.lots??[i])
   const p={i,id,doors,slots:0}
   if(residences(cell))homes.push({...p,slots:game.rules.housing*residences(cell)})
+  if(terrace(id)){visits.push(p);continue}
   if(isResidence(id)||!usableFloors(cell))continue
   if(!game.catalog[id]?.enabled)continue
   const building=z&&z.done<z.days
@@ -217,6 +267,15 @@ export function trafficPlan(c,grid,game,gates=[]){
   const output=game.catalog[id]?.yielding
   if(output&&output[1])suppliers.push({...p,good:output[0],qty:Math.round(output[1]*usableFloors(cell)*game.rates[c.site.region][output[0]])})
   workplaces.push(p)
+ }
+ const farms=[]
+ let area=0
+ if(game.catalog.pasture?.enabled)for(const {gate,lots} of pastures(grid,c.cells)){
+  const slots=Math.ceil((area+lots.length)/6)-Math.ceil(area/6)
+  area+=lots.length
+  const p={i:gate,id:'pasture',doors:entrances([gate]),slots,qty:lots.length*pastureYield}
+  farms.push(p)
+  if(slots)workplaces.push(p)
  }
  // The initial settlers live at the camp centre until houses are available.
  homes.sort((a,b)=>distance(a.i)-distance(b.i))
@@ -229,26 +288,58 @@ export function trafficPlan(c,grid,game,gates=[]){
  function add(from,to,hour,person,cargo=null){
   const path=route(from.j,to.j)
   if(!path.length)return
-  const points=path.map(i=>c.cells[i]?.point??grid.lots[i])
+  let points=[]
+  for(const [k,i] of path.entries()){
+   const j=path[k-1],a=c.cells[j]?.over,b=c.cells[i]?.over
+   const crossing=a?.b===i?a:b&&b.b===j?b:null
+   if(!crossing){points.push(c.cells[i]?.point??grid.lots[i]);continue}
+   points.pop()
+   const line=crossing.a===j?crossing.points:[...crossing.points].reverse()
+   for(const p of line)points.push({...p,upper:crossing.id})
+  }
   function threshold({i,j}){
    const a=grid.lots[i],b=grid.lots[j]
-   return {x:a.x*.43+b.x*.57,z:a.z*.43+b.z*.57}
+   const side=a.neighbors.indexOf(j)
+   if(grid.at&&side>=0){
+    const u=[.52,0,-.52,0][side],v=[0,.52,0,-.52][side]
+    const [x,z]=grid.at(i,u,v)
+    return {x,z}
+   }
+   return {x:a.x*.48+b.x*.52,z:a.z*.48+b.z*.52}
   }
   if(from.gate)points.unshift(...from.outside.slice().reverse())
   else if(from.i!==from.j)points.unshift(threshold(from))
   if(to.gate)points.push(...to.outside)
   else if(to.i!==to.j)points.push(threshold(to))
   if(points.length<2)return
+  const elevated=points.some(p=>p.upper)
+  const hasTrack=points.some(p=>p.upper==='cycleway'||c.cells[p.i]?.id==='cycleway')
+  const walking=hasTrack&&!cargo&&person<500000&&person%4>=2
+  const bike=hasTrack&&!walking
+  const offset=from.gate?from.outside.length:Number(from.i!==from.j)
+  const track=k=>Number(elevated?(points[k]?.upper??c.cells[points[k]?.i]?.id)==='cycleway':c.cells[path[k-offset]]?.id==='cycleway')
+  const sidewalk=walking
+  if(walking)points=sidewalkPoints(points,track)
   const lengths=[0]
   for(let k=1;k<points.length;k++)lengths.push(lengths[k-1]+Math.hypot(points[k].x-points[k-1].x,points[k].z-points[k-1].z))
   const length=lengths.at(-1)
   if(length<.1)return
   const pace=cargo?.312+hash(person)*.06:.166+hash(person)*.094
-  const duration=Math.min(cargo?60:70,length/pace)
+  const vehicle=walking?null:bike?(cargo?'trailer':person%4?'bike':'trike'):cargo?(cargo.qty<=2?'barrow':'cart'):person<300000&&person%7===3&&length>3?'bike':null
+  // Integrate travel time per segment, retaining physical distances for steering.
+  const times=bike?[0]:lengths
+  if(bike){
+   for(let k=1;k<points.length;k++){
+    const fraction=(track(k-1)+track(k))*.5
+    times.push(times[k-1]+(lengths[k]-lengths[k-1])*((1-fraction)/1.55+fraction/2.35))
+   }
+  }
+  const speed=bike?length/times.at(-1):vehicle==='bike'?1.55:vehicle==='barrow'?.78:1
+  const duration=Math.min(cargo?60:70,length/pace)/speed
   const gate=from.gate||to.gate
-  const crossing=gate?lengths[from.gate?from.outside.length:points.length-to.outside.length-1]/length*duration:0
+  const crossing=gate?times[from.gate?from.outside.length:points.length-to.outside.length-1]/times.at(-1)*duration:0
   const start=Math.max(0,Math.min(cycle-duration,atHour(hour)-crossing))
-  trips.push({path,points,lengths,length,start,duration,person,cargo,...(gate?{gate:gate.b,sea:!!gate.water,inbound:!!from.gate,crossing}:null)})
+  trips.push({path,points,lengths,elevated,sidewalk,times:bike?times:null,length,start,duration,person,cargo,vehicle,door:to,origin:from.i,...(gate?{gate:gate.b,sea:!!gate.water,inbound:!!from.gate,crossing}:null)})
 
  }
  // Off-road journeys over open ground, at a slower pace. Each route is
@@ -264,14 +355,16 @@ export function trafficPlan(c,grid,game,gates=[]){
   }
   if(!path||path.length<2)return false
   trails.get(key).count++
-  const points=smooth(path.map(i=>grid.lots[i]).map(l=>({x:l.x,z:l.z})))
+  const sidewalk=path.some(i=>c.cells[i]?.id==='cycleway')
+  const raw=path.map(i=>grid.lots[i]).map(l=>({x:l.x,z:l.z}))
+  const points=sidewalk?sidewalkPoints(raw,k=>c.cells[path[k]]?.id==='cycleway'):smooth(raw)
   const lengths=[0]
   for(let k=1;k<points.length;k++)lengths.push(lengths[k-1]+Math.hypot(points[k].x-points[k-1].x,points[k].z-points[k-1].z))
   const length=lengths.at(-1)
   if(length<.1)return false
   const duration=Math.min(90,length/((.166+hash(person)*.094)*footPace))
   const start=Math.max(0,Math.min(cycle-duration,atHour(hour)))
-  trips.push({path,points,lengths,length,start,duration,person,ground:true})
+  trips.push({path,points,lengths,length,start,duration,person,sidewalk,ground:true})
   return true
  }
  const queues=new Map()
@@ -379,6 +472,46 @@ export function trafficPlan(c,grid,game,gates=[]){
   if(left)ship(storage(net),left)
   break
  }
+ // One consolidated collection per kitchen garden and a bounded set of
+ // local delivery rounds. Quantities come from the last settled day.
+ const attractions=new Map(visits.map(p=>[p.i,p]))
+ const store=markets[0]?.i??grid.hubs[0]
+ function localLoad(place,qty,collect,k){
+  if(!qty)return
+  const cargo={good:5,qty,food:qty,local:true},hour=collect?6.2+k*.61+hash(place.i)*.32:10.4+k*.38
+  for(const [net,door] of place.doors){
+   const depot=storage(net)
+   add(collect?door:depot,collect?depot:door,hour,place.i,cargo)
+   return
+  }
+  if(k<6&&walkTo(collect?place.i:store,collect?store:place.i,hour,place.i))trips.at(-1).cargo=cargo
+ }
+ if(c.balance){
+  const farm=farms.concat(visits.filter(p=>{
+   if(p.id!=='garden')return false
+   const z=c.zones?.[c.cells[p.i].zone]
+   return !z||z.kind==='vegetable'&&z.done>=z.days
+  }))
+  let left=c.balance.harvest
+  for(let k=0;k<Math.min(16,farm.length);k++){
+   const p=farm[(k+(farm.length>16?game.day*16:0))%farm.length]
+   const qty=Math.min(left,p.qty??portionsPerLot*(c.zones?.[c.cells[p.i].zone]?.lots.length??1))
+   localLoad(p,qty,true,k);left-=qty
+  }
+  left=c.balance.consumed
+  let stop=0
+  for(const p of visits){
+   if(!left||stop>=12)break
+   const qty=Math.min(left,kitchenDemand(c.cells[p.i]))
+   if(qty){localLoad(p,qty,false,stop++);left-=qty}
+  }
+  for(const p of homes){
+   if(!left||stop>=20)break
+   if(p.i===grid.hubs[0])continue
+   const qty=Math.min(left,p.slots)
+   localLoad(p,qty,false,stop++);left-=qty
+  }
+ }
  const index=game.camps.indexOf(c)
  const lanes=new Map()
  if(gates.length)approaches(c,grid,(gate,a,b)=>{
@@ -389,23 +522,39 @@ export function trafficPlan(c,grid,game,gates=[]){
   out[0].push(grid.lots[a]);out[1].push(grid.lots[b]);lanes.set(gate.i,out)
  })
  const shipments=[...game.mail,...(game.transit??[])]
- let arrivals=0,departures=0
+ let arrivals=0,departures=0,dispatch=0
+ const portDoors=gates.some(g=>g.water)?entrances(Object.keys(c.cells).map(Number).filter(i=>c.cells[i].id==='port')):null
  for(const gate of gates){
   for(const m of shipments){
-   if(!!m.sea!==!!gate.water)continue
+   if(!!m.sea!==!!gate.water||!!m.natural!==!!gate.ground)continue
    const out=m.a===index&&m.b===gate.b,incoming=m.b===index&&m.a===gate.b
    if(!out&&!incoming)continue
    if(out&&(m.received||m.sent!=null&&m.sent!==game.day))continue
    if(incoming&&m.due!==game.day)continue
+   const atDestination=incoming!==!!m.returning
+   const passenger=n=>atDestination?attractions.get(m.targets?.[n]):null
+   const role=n=>n<m.students?'student':m.tourists?'tourist':'visitor'
+   const loads=[]
+   if(m.goods.some(Boolean)||m.books||m.letter)loads.push({good:m.goods.findIndex(Boolean),qty:m.goods.reduce((n,t)=>n+t,0)+(m.books||0),...(m.visitors==null?{post:gate.name}:{trade:gate.name})})
+   if(m.food)loads.push({good:5,food:m.food,qty:m.food,trade:gate.name})
+   function tag(before,n){
+    if(trips.length===before)return
+    const trip=trips.at(-1)
+    trip.purpose=role(n)
+    trip.destination=passenger(n)?.i
+   }
    if(gate.ground){
-    // Travellers and porters walk in from the edge of the camp over the
-    // natural way, to the market or the camp centre, and back out.
-    const target=markets[0]?.i??grid.hubs[0]
-    const legs=(m.visitors||0)+(m.goods.some(Boolean)||m.letter?1:0)
-    for(let k=0;k<legs;k++){
-     const hour=(incoming?10.4:14.6)+k*.35,id=400000+gate.i*8+k
-     if(out?walkTo(target,gate.i,hour,id,90):walkTo(gate.i,target,hour,id,90))Object.assign(trips.at(-1),{gate:gate.b,inbound:!!incoming,crossing:0,...(k===legs-1&&m.goods.some(Boolean)?{cargo:{good:m.goods.findIndex(Boolean),qty:m.goods.reduce((a,b)=>a+b,0),trade:gate.name}}:null)})
+    const travel=(target,hour,id,cargo)=>{
+     if(out?walkTo(target,gate.i,hour,id,110):walkTo(gate.i,target,hour,id,110)){
+      Object.assign(trips.at(-1),{gate:gate.b,inbound:incoming,crossing:0,...(cargo?{cargo}:null)})
+     }
     }
+    for(let n=0;n<m.visitors;n++){
+     const before=trips.length
+     travel(passenger(n)?.i??store,(m.returning?16:8.2)+n*.35,400000+gate.i*8+n)
+     tag(before,n)
+    }
+    for(const [k,cargo] of loads.entries())travel(store,11+k,gate.i,cargo)
     continue
    }
    if(gate.water){
@@ -417,29 +566,37 @@ export function trafficPlan(c,grid,game,gates=[]){
     for(let k=1;k<points.length;k++)lengths.push(lengths[k-1]+1)
     const length=lengths.at(-1),duration=length/.55
     const berthTime=out?110+(departures++%6)*7:29+(arrivals++%6)*7
-    const good=m.goods.findIndex(Boolean),moored=3.5
+    const good=m.food?5:m.goods.findIndex(Boolean),moored=3.5
     trips.push({boat:true,sea:true,gate:gate.b,inbound:incoming,person:gate.i,good,visitors:m.visitors||0,
      path:[],points,lengths,length,moored,duration:duration+moored,start:berthTime-(out?moored:duration),crossing:out?moored:duration})
-    const doors=entrances([gate.i])
+    const doors=portDoors
     const net=[...doors.keys()].sort((a,b)=>distance(depots.get(a))-distance(depots.get(b)))[0]
-    if(net==null)continue
-    const end={...doors.get(net),gate,outside:[gate]}
-    function transfer(dest,n,cargo){
-     const moment=berthTime+(out?-1:1)*(1.5+n*1.2)
+    const end=net==null?null:{...doors.get(net),gate,outside:[grid.lots[doors.get(net).i]]}
+    function transfer(dest,n,cargo,place){
+     const moment=berthTime+(out?-1:1)*(1.5+n*Math.min(1.2,26/Math.max(1,m.visitors||0)))
      const before=trips.length
-     add(out?dest:end,out?end:dest,6+moment*16/cycle,gate.i+200000+n,cargo)
+     const hour=6+moment*16/cycle,id=gate.i+200000+n
+     if(!end||place&&!place.doors.has(net)){
+      const i=place?.i??store
+      if(out?walkTo(i,gate.i,hour,id,110):walkTo(gate.i,i,hour,id,110))
+       Object.assign(trips.at(-1),{sea:true,gate:gate.b,inbound:incoming,cargo})
+     }else add(out?dest:end,out?end:dest,hour,id,cargo)
      if(trips.length>before){
       const t=trips.at(-1)
       t.crossing=out?t.duration:0
-      t.start=moment-t.crossing
+      t.start=Math.max(0,Math.min(cycle-t.duration,moment-t.crossing))
      }
     }
-    if(good>=0||m.books||m.letter){
-     const target=(out?suppliers:sites).find(p=>p.doors.has(net)&&(out?p.good===good:p.due[good]))?.doors.get(net)
-     transfer(target??storage(net),0,{good,qty:m.goods.reduce((a,b)=>a+b,0)+(m.books||0),trade:gate.name})
+    for(const [k,cargo] of loads.entries()){
+     const target=(out?suppliers:sites).find(p=>p.doors.has(net)&&(out?p.good===cargo.good:p.due[cargo.good]))?.doors.get(net)
+     transfer(target??storage(net),k,cargo)
     }
     const stops=[...visits,...homes].filter(p=>p.doors.has(net))
-    for(let n=0;n<m.visitors;n++)transfer(stops[n%stops.length]?.doors.get(net)??storage(net),n+1)
+    for(let n=0;n<m.visitors;n++){
+     const before=trips.length
+     transfer(passenger(n)?.doors.get(net)??stops[n%stops.length]?.doors.get(net)??storage(net),n+loads.length,null,passenger(n))
+     tag(before,n)
+    }
     continue
    }
    const side=Number(incoming&&roads.has(gate.j))
@@ -448,14 +605,139 @@ export function trafficPlan(c,grid,game,gates=[]){
    const net=component.get(i),post=storage(net)
    const outside=lanes.get(gate.i)?.[side]??[]
    const end={i,j:i,gate,outside:outside.length?outside:[gate]}
-   const go=(hour,id,cargo)=>add(out?post:end,out?end:post,hour,id,cargo)
-   if(m.goods.some(Boolean)||m.books||m.letter){
-    const cargo={good:m.goods.findIndex(Boolean),qty:m.goods.reduce((n,t)=>n+t,0)+(m.books||0),...(m.visitors==null?{post:gate.name}:{trade:gate.name})}
-    go(out?12.1:12,i,cargo)
-   }
+   const go=(dest,hour,id,cargo)=>add(out?dest:end,out?end:dest,hour,id,cargo)
+   for(const [k,cargo] of loads.entries())go(post,8+(dispatch++*2.71)%10,i+k,cargo)
    for(let n=0;n<(m.visitors||0);n++){
-    const hour=(m.returning?15:11.58)+(out?.11:0)+n*.26
-    go(hour,i+100000+n)
+    const before=trips.length,place=passenger(n)
+    const hour=(m.returning?16:role(n)==='student'?8:place?.id==='bar'?13:10.25)+n*.24
+    const door=place?.doors.get(net)
+    if(place&&!door){
+     if(out?walkTo(place.i,i,hour,100000+i+n,110):walkTo(i,place.i,hour,100000+i+n,110))
+      Object.assign(trips.at(-1),{gate:gate.b,inbound:incoming,crossing:0})
+    }else go(door??post,hour,100000+i+n)
+    tag(before,n)
+   }
+  }
+ }
+ // Off-map buyers never become real camps. A few consolidated loads
+ // represent the ledger, independently of how many parcels produced it.
+ if(c.balance?.freight){
+  const {river,freight,outside}=c.balance
+  const port=portOf(c),water=river&&port!=null&&c.cells[port].channel!=null?approach(c,port):null
+  const exit=gates.find(g=>!g.water&&roads.has(g.i))
+  const pier=water?[...entrances([port]).values()][0]:null
+  let offset=0
+  for(const sea of [true,false]){
+   const amount=sea?river:freight-river
+   if(!amount)continue
+   const count=Math.min(sea?2:3,Math.ceil(amount/18))
+   for(let k=0;k<count;k++){
+    const qty=Math.floor(amount*(k+1)/count)-Math.floor(amount*k/count)
+    const food=Math.min(qty,Math.max(0,outside-offset))
+    offset+=qty
+    const good=food?5:c.balance.externalGoods.findIndex(Boolean)
+    const cargo={qty,good,food,trade:'Hors territoire',external:true}
+    const person=870000+Number(sea)*10+k
+    const hour=sea?9.4+5*k:10.7+3.4*k
+    if(sea&&water){
+     const before=trips.length
+     if(pier)add(storage(component.get(pier.j)),pier,hour,person,cargo)
+     else if(walkTo(store,port,hour,person,95))trips.at(-1).cargo=cargo
+     // Work backwards from sailing time so long inland transfers still
+     // finish before the last ship leaves the scene.
+     const loaded=91+49*k
+     if(trips.length>before){
+      const transfer=trips.at(-1)
+      transfer.sea=true
+      transfer.start=loaded-transfer.duration
+     }
+     const lengths=[0]
+     for(let n=1;n<water.length;n++)lengths.push(lengths[n-1]+Math.hypot(water[n].x-water[n-1].x,water[n].z-water[n-1].z))
+     const length=lengths.at(-1),duration=Math.min(38,3+length/.55)
+     if(length&&loaded+duration<cycle)trips.push({boat:true,sea:true,gate:-1,external:true,inbound:false,person,good,visitors:0,
+      path:[],points:water,lengths,length,moored:3,duration,start:loaded,crossing:3})
+    }else if(!sea&&exit){
+     const lane=lanes.get(exit.i)?.[0]
+     const end={i:exit.i,j:exit.i,gate:exit,outside:lane?.length?lane:[exit]}
+     add(storage(component.get(exit.i)),end,hour,person,cargo)
+    }else if(!sea&&depot!=null){
+     // An isolated camp shows the domestic leg up to its outermost
+     // accessible road. The remaining leg is off the local street map.
+     const net=component.get(depot)
+     let edge=depot
+     for(const j of roads)if(component.get(j)===net&&distance(j)>distance(edge))edge=j
+     add(storage(net),{i:edge,j:edge},hour,person,cargo)
+    }
+   }
+  }
+ }
+ // Fill long gaps with short round trips to nearby shops. Use existing
+ // residents and their actual starting doors, never duplicate a worker.
+ if(visits.length>1){
+  const runs=new Map()
+  for(const t of trips)if(!t.ground&&!t.cargo&&!t.boat&&t.gate==null&&t.person<c.pop){
+   if(!runs.has(t.person))runs.set(t.person,[])
+   runs.get(t.person).push(t)
+  }
+  const destinations=new Map()
+  for(const v of visits)for(const [net,door] of v.doors){
+   if(!destinations.has(net))destinations.set(net,[])
+   destinations.get(net).push(door)
+  }
+  let rounds=0
+  for(const [person,list] of runs){
+   if(rounds>=180)break
+   list.sort((a,b)=>a.start-b.start)
+   for(let j=0;j<list.length;j++){
+    const t=list[j],next=list[j+1],end=next?.start??cycle
+    const earliest=t.start+t.duration+5
+    if(end-earliest<25||!t.door||next&&next.origin!==t.door.i)continue
+    const from=t.door,stops=destinations.get(component.get(from.j))
+    if(!stops)continue
+    const after=trips.length
+    for(let n=0;n<Math.min(5,stops.length);n++){
+     const to=stops[(person*7+n)%stops.length]
+     if(to.i===from.i||route(from.j,to.j).length>6)continue
+     add(from,to,6+earliest*16/cycle,person)
+     if(trips.length===after)continue
+     add(to,from,6+earliest*16/cycle,person)
+     const a=trips[after],b=trips[after+1]
+     const spare=b?end-earliest-a.duration-b.duration-11:-1
+     if(spare<0){trips.length=after;continue}
+     a.start=earliest+spare*hash(person+27)
+     b.start=a.start+a.duration+6
+     rounds++;break
+    }
+    if(trips.length>after)break
+   }
+  }
+ }
+ // Leisure rides keep a quiet path in use between commutes. Limit
+ // their number by population and the size of each connected track.
+ const tracks=new Set([...roads].filter(i=>c.cells[i].id==='cycleway'))
+ const busy=new Set()
+ for(const t of trips)if(t.vehicle)for(const i of t.path)if(tracks.has(i))busy.add(i)
+ let riders=Math.min(32,Math.ceil(c.pop/5))
+ while(tracks.size&&riders>0){
+  const first=tracks.values().next().value,group=[first]
+  tracks.delete(first)
+  for(const i of group)for(const j of links.get(i))if(tracks.delete(j))group.push(j)
+  if(group.length<3||group.every(i=>busy.has(i)))continue
+  const end=group.at(-1),start=group.find(i=>links.get(i).length===1&&i!==end)??first
+  const from={i:start,j:start},to={i:end,j:end}
+  const count=Math.min(riders,Math.ceil(group.length/3))
+  for(let n=0;n<count;n++){
+   const person=500000+riders--
+   let a=from,b=to
+   for(let t=2+7*n;t<cycle-4;){
+    const before=trips.length
+    add(a,b,6+t*16/cycle,person)
+    if(trips.length===before)break
+    const trip=trips.at(-1)
+    if(t+trip.duration>cycle){trips.pop();break}
+    trip.leisure=true
+    t+=trip.duration+4+hash(person)*5
+    ;[a,b]=[b,a]
    }
   }
  }
@@ -469,7 +751,7 @@ export function trafficPlan(c,grid,game,gates=[]){
   const ready=doors.get(key)??0
   const delay=Math.min(3.2,Math.max(0,ready-t.start))
   if(t.start+t.duration+delay<=cycle)t.start+=delay
-  doors.set(key,t.start+(t.cargo?1.5:.65))
+  doors.set(key,t.start+(t.cargo?1.5:t.vehicle?.95:.65))
  }
  // Reserve one seat and one time interval. Breaks fit in the gap
  // before the next appointment, so nobody can appear in two places.
@@ -481,7 +763,7 @@ export function trafficPlan(c,grid,game,gates=[]){
  }
  for(let j=walk.length-1;j>=0;j--){
   const t=walk[j],id=t.person
-  if(t.gate!=null||t.ground||hash(id+Math.floor(t.start)*31)>.42||t.path.length<3)continue
+  if(t.vehicle||t.elevated||t.sidewalk||t.gate!=null||t.ground||hash(id+Math.floor(t.start)*31)>.42||t.path.length<3)continue
   const duration=Math.min(3.8+hash(id+54)*5,t.deadline-t.start-t.duration-.1)
   if(duration<2)continue
   for(let n=1;n<t.path.length-1;n++){
@@ -504,7 +786,9 @@ export function trafficPlan(c,grid,game,gates=[]){
   for(let t=Math.floor(trip.start);t<Math.min(cycle,trip.start+trip.duration);t++)schedule[t].push(trip)
   for(const i of trip.path){
    if(!flow.has(i))flow.set(i,{foot:0,carts:0})
-   flow.get(i)[trip.cargo?'carts':'foot']++
+   const f=flow.get(i)
+   f[trip.cargo?'carts':'foot']++
+   if(['bike','trike','trailer'].includes(trip.vehicle))f.bikes=(f.bikes??0)+1
   }
  }
  return {roads,links,people,trips,flow,schedule,employed:people.filter(p=>p.work!=null).length,
@@ -520,17 +804,23 @@ export function position(trip,time){
   :(elapsed-pause)/(trip.duration-(rest?.duration??0))
  // Small variations along a continuous walk, with fixed arrival time.
  const rhythm=cargo||trip.boat?0:.029*Math.sin(t*Math.PI)*Math.sin(t*length*2.4+person)
- const s=Math.max(0,Math.min(length,t*length+rhythm))
+ let s=Math.max(0,Math.min(length,t*length+rhythm))
+ if(trip.times){
+  const times=trip.times,u=t*times.at(-1)
+  let lo=0,hi=times.length-1
+  while(hi-lo>1){const mid=(lo+hi)>>1;if(times[mid]<u)lo=mid;else hi=mid}
+  s=lengths[lo]+(lengths[hi]-lengths[lo])*(u-times[lo])/(times[hi]-times[lo]||1)
+ }
  function point(d){
   let lo=0,hi=points.length-1
   while(hi-lo>1){const mid=(lo+hi)>>1;if(lengths[mid]<d)lo=mid;else hi=mid}
   const a=points[lo],b=points[hi],f=(d-lengths[lo])/(lengths[hi]-lengths[lo])
   return {x:a.x+(b.x-a.x)*f,z:a.z+(b.z-a.z)*f,deck:a.deck!=null&&b.deck!=null?a.deck+(b.deck-a.deck)*f:undefined}
  }
- const reach=Math.min(length*.28,cargo?.33:.23)
+ const reach=Math.min(length*.28,trip.sidewalk?.095:cargo?.33:.23)
  const a=point(Math.max(0,s-reach)),b=point(Math.min(length,s+reach)),p=point(s)
  let yaw=Math.atan2(b.x-a.x,b.z-a.z),sit=0
- const lane=(trip.boat?0:cargo?.072:.162+.102*(hash(person+143)-.5))*Math.min(1,s/.42,(length-s)/.42)
+ const lane=(trip.boat||trip.sidewalk?0:trip.vehicle&&trip.vehicle!=='cart'?.132:cargo?.072:(.162+.102*(hash(person+143)-.5)))*Math.min(1,s/.42,(length-s)/.42)
  let x=(p.x*2+a.x+b.x)*.25+Math.cos(yaw)*lane,z=(p.z*2+a.z+b.z)*.25-Math.sin(yaw)*lane
  if(trip.boat&&(t===0||t===1)){x=p.x;z=p.z}
  if(rest){
@@ -549,6 +839,7 @@ export function position(trip,time){
 // of a pass until clear, brakes early in a queue and returns gradually.
 // Only the bounded on-screen group participates in avoidance.
 export function separate(actors,scale=1,memory,time=0){
+ const apart=(a,b)=>Math.abs((a.height??0)-(b.height??0))>.28
  const bins=new Map()
  const key=(x,z)=>Math.floor(x*1.6)+4096*Math.floor(z*1.6)
  const add=(x,z,r,owner)=>{
@@ -566,7 +857,10 @@ export function separate(actors,scale=1,memory,time=0){
   a.u=Math.sin(angle);a.v=Math.cos(angle)
   a.speed=p.sit?0:trip.length/(trip.duration-(trip.rest?.duration??0))
   if(!Number.isFinite(a.speed))a.speed=0
-  if(trip.cargo)for(const d of [-.17,.025,.21])add(p.x+d*scale*a.u,p.z+d*scale*a.v,.111*scale,a)
+  if(trip.vehicle==='bike'||trip.vehicle==='trike'||trip.vehicle==='trailer'){
+   for(const d of [-.082,0,.082])add(p.x+d*scale*a.u,p.z+d*scale*a.v,.066*scale,a)
+   if(trip.vehicle==='trailer')add(p.x-.225*scale*a.u,p.z-.225*scale*a.v,.091*scale,a)
+  }else if(trip.cargo)for(const d of [-.17,.025,.21])add(p.x+d*scale*a.u,p.z+d*scale*a.v,.111*scale,a)
   else add(p.x,p.z,.055*scale,a)
  }
  // Use the uncorrected positions for prediction so the output never
@@ -582,7 +876,7 @@ export function separate(actors,scale=1,memory,time=0){
     if(!bucket)continue
     for(const q of bucket){
      const b=q.owner
-     if(b===a)continue
+     if(b===a||apart(a,b))continue
      const along=(q.x-x)*u+(q.z-z)*v,cross=(q.x-x)*v-(q.z-z)*u
      const parallel=b.u*u+b.v*v
      const radius=q.r+.057*scale
@@ -601,7 +895,8 @@ export function separate(actors,scale=1,memory,time=0){
      // Pass slower walkers on the inside of our lane. Yield to
      // crossing traffic and move away from the horses at the centre.
      if(!side)side=following?-1:Math.abs(miss)>.02?-Math.sign(miss):1
-     shift=side*Math.min(.192,Math.max(.03,radius+side*miss+.024))*f
+     shift=side*Math.min(trip.vehicle?.09:.192,Math.max(.03,radius+side*miss+.024))*f
+     if(trip.vehicle&&following&&along>0)wait=Math.max(wait,.14*f)
      if(Math.abs(parallel)<.82&&along>0)wait=Math.max(wait,.085*f)
     }
    }
@@ -610,7 +905,7 @@ export function separate(actors,scale=1,memory,time=0){
    // step. Use lane-local clearance, never a new arbitrary random offset.
    if(!old)for(const {owner} of bins.get(k)){
     if(owner===a)break
-    if(owner.trip.cargo)continue
+    if(owner.trip.cargo||apart(a,owner))continue
     const other=owner.p
     const dx=x+shift*v-wait*u-other.x,dz=z-shift*u-wait*v-other.z
     if(dx*dx+dz*dz<.0108*scale*scale)wait+=.113*scale
@@ -623,6 +918,7 @@ export function separate(actors,scale=1,memory,time=0){
    shift=damp(old.shift,shift,.153)
    wait=damp(old.wait,wait,.133)
   }
+  if(trip.sidewalk)shift=Math.max(-.048,Math.min(.048,shift))
   const weight=(1-p.sit)*Math.min(1,p.s==null?1:p.s*5,trip.length==null?1:(trip.length-p.s)*5)
   p.x+=(shift*v-wait*u)*weight;p.z-=(shift*u+wait*v)*weight
   a.side=side;a.wait=wait;a.shift=shift;a.weight=weight
@@ -639,7 +935,7 @@ export function separate(actors,scale=1,memory,time=0){
   for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){
    const group=nearby.get(k+i+4096*j)
    if(group)for(const b of group){
-    if(Math.abs(x-b.p.x)<diameter+.02&&Math.abs(z-b.p.z)<diameter+.02)contacts.push(a,b)
+    if(!apart(a,b)&&Math.abs(x-b.p.x)<diameter+.02&&Math.abs(z-b.p.z)<diameter+.02)contacts.push(a,b)
    }
   }
   if(!nearby.has(k))nearby.set(k,[])
@@ -666,7 +962,7 @@ export function separate(actors,scale=1,memory,time=0){
    const angle=p.sit||len<.00015?p.yaw:Math.atan2(dx,dz)
    const turn=angle-old.p.yaw
    p.yaw=old.p.yaw+Math.atan2(Math.sin(turn),Math.cos(turn))*(1-Math.exp(-dt*10))
-   p.stride=old.p.stride+Math.min(len,dt*(trip.cargo?.58:.362))*(1-p.sit)
+   p.stride=old.p.stride+Math.min(len,dt*(trip.vehicle?.95:trip.cargo?.58:.362))*(1-p.sit)
   }else p.stride=p.s??0
   memory?.set(trip,{p,side,wait,shift,time})
  }

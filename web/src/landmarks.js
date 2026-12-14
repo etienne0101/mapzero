@@ -1,3 +1,4 @@
+import {cathedral} from './cathedral.js'
 import {motif} from './ornaments.js'
 import {garden} from './gardens.js'
 import {X,Y} from './land.js'
@@ -11,9 +12,9 @@ const random=i=>Math.abs(Math.sin(i*431.23)*1632.87)%1
 // intact even where the underlying parcels change orientation.
 function landmark(kind,place,style,progress,rank){
  const wall=style.wall,roof=style.roof
- const part=(shape,x,y,z,w,h,d,color,angle=0,art)=>{
+ const part=(shape,x,y,z,w,h,d,color,angle=0,art,roll=0)=>{
   const limit=progress*({clock:1.52,cathedral:1.42,plaza:.37,mosque:1.11,totem:1.23,maya:.83,greek:.71,egyptian:.95,greatLibrary:.89,museum:.92}[kind]??1.27)
-  if(y<limit)place(shape,x,y,z,w,Math.min(h,limit-y),d,color,angle,art)
+  if(y<limit)place(shape,x,y,z,w,Math.min(h,limit-y),d,color,angle,art,roll)
  }
  const block=(...a)=>part(0,...a),spire=(...a)=>part(1,...a),dome=(...a)=>part(2,...a)
  const signs=[-1,1]
@@ -54,7 +55,7 @@ function landmark(kind,place,style,progress,rank){
  const wing=(x,z,w,d,h)=>{
   block(x,.09,z,w,h,d,wall)
   block(x,.09+h,z,w+.027,.024,d+.031,ivory)
-  part(8,x,.109+h,z,w*1.46,.135,d*1.46,roof)
+  part(8,x,.109+h,z,w*1.46,.135,d*1.46,kind==='museum'?0x3c5266:roof)
   for(let j=-1;j<=1;j++)lancet(x+j*w*.28,z+d/2,.141,w*.15,h*.59)
  }
  if(kind==='theatre'){
@@ -187,90 +188,7 @@ function landmark(kind,place,style,progress,rank){
   part(4,0,.316,front,.156,.087,.025,wood)
   dome(0,.405,front,.06,.063,.019,glass)
  }else if(kind==='cathedral'){
-  if(rank===3){
-   block(0,.46,-.084,.225,.434,.225,wall)
-   block(0,.862,-.084,.253,.036,.253,ivory)
-   for(const s of signs)for(const k of [-1,0,1]){
-    sideWindow(s,.115,.761,-.084+k*.056,.032,.092,'arcade')
-   }
-   spire(0,.891,-.084,.271,.399,.271,roof)
-   finial(0,1.29,-.084)
-   for(const s of signs)for(let i=0;i<5;i++){
-    block(s*.319,.09,i*.145-.37,.085,.225,.076,stone)
-    spire(s*.319,.315,i*.145-.37,.088,.139,.079,roof)
-   }
-  }
-  block(0,.09,0,.42,.46,.82,wall)
-  block(0,.09,-.08,.8,.38,.27,wall)
-  part(4,0,.54,0,.47,.3,.86,roof)
-  part(4,0,.47,-.08,.32,.26,.84,roof,Math.PI/2)
-  for(const s of signs){
-   // The transept ends and the back of the nave face outwards.
-   sideWindow(s,.404,.169,-.08,.166,.25)
-   for(const v of [-1,1]){
-    block(s*.401,.09,-.08+v*.12,.041,.403,.028,ivory)
-    spire(s*.401,.493,-.08+v*.12,.044,.111,.038,roof)
-    if(s===1)panel('glass',v*.105,.174,-.414,.083,.277)
-   }
-   block(s*.204,.102,.423,.022,.446,.051,ivory)
-   spire(s*.204,.548,.423,.039,.135,.053,stone)
-   for(let i=0;i<4;i++){
-    const z=-.316+i*.147
-    block(s*.225,.162,z,.022,.014,.057,ivory)
-    block(s*.229,.32,z,.022,.014,.057,ivory)
-    block(s*.251,.09,z,.051,.338,.035,stone)
-    spire(s*.251,.428,z,.047,.123,.043,ivory)
-   }
-   for(let j=0;j<3;j++){
-    block(s*(.111+j*.012),.09,.435,.012,.235,.024,ivory)
-    if(s===1)part(4,0,.307+j*.016,.45-j*.009,.235+j*.026,.085,.015,j===1?stone:ivory)
-   }
-  }
-  part(7,0,.37,.457,.194,.194,.078,stone)
-  panel('rose',0,.212,-.416,.137,.137)
-  // Recessed portal, rose window and paired belfries.
-  block(0,.09,.415,.205,.204,.024,stone)
-  part(4,0,.294,.419,.21,.101,.042,stone)
-  panel('door',0,.09,.431,.135,.181,.024)
-  part(4,0,.27,.431,.135,.076,.024,wood)
-  block(0,.09,.447,.009,.245,.009,ivory)
-  panel('rose',0,.381,.45,.18,.18,.012)
-  for(const s of signs)for(let j=0;j<2;j++)lancet(s*(.058+j*.041),.46,.565,.029,.088-j*.037)
-  part(4,0,.522,.443,.381,.244,.032,wall)
-  lancet(0,.46,.573,.047,.115)
-  for(const s of signs){
-   const x=s*.26
-   block(x,.09,.29,.19,.68,.22,wall)
-   for(const h of [.178,.514,.735])block(x,h,.29,.211,.024,.248,ivory)
-   for(const side of signs){
-    block(x+side*.079,.09,.409,.038,.645,.031,stone)
-    panel('glass',x+side*.029,.56,.41,.052,.106,.025)
-    part(4,x+side*.029,.665,.41,.038,.045,.025,glass)
-    spire(x+side*.097,.793,.405,.036,.142,.036,stone)
-   }
-   panel('glass',x,.22,.407,.104,.196,.018)
-   panel('rose',x,.457,.407,.054,.054,.018)
-   sideWindow(s,.359,.218,.29,.117,.238)
-   sideWindow(s,.359,.562,.29,.11,.138)
-   panel('arcade',x,.561,.177,.102,.132)
-   for(const t of signs){
-    block(x+t*.059,.215,.415,.013,.219,.026,ivory)
-    spire(x+t*.059,.434,.415,.019,.077,.029,stone)
-   }
-   part(4,x,.414,.406,.104,.038,.016,glass)
-   block(x,.753,.29,.235,.04,.274,ivory)
-   for(const t of signs){
-    block(x+t*.105,.769,.29,.012,.047,.245,stone)
-    block(x,.769,.29+t*.119,.212,.045,.014,stone)
-   }
-   spire(x,.79,.29,.23,.49,.26,roof)
-   finial(x,1.28,.29)
-   block(x,1.34,.29,.09,.013,.013,gold)
-   for(let i=0;i<5;i++){
-    block(s*.218,.1,i*.14-.38,.07,.39,.036,stone)
-    sideWindow(s,.213,.22,i*.14-.31,.098,.226)
-   }
-  }
+  cathedral(part,rank,roof)
  }else if(kind==='mosque'){
   block(0,.09,0,.64,.32,.64,wall)
   block(0,.36,0,.7,.055,.7,ivory)
@@ -374,23 +292,46 @@ function landmark(kind,place,style,progress,rank){
  }else{
   const library=kind==='greatLibrary',museum=kind==='museum'
   block(0,.09,-.048,.61,.36,.47,library?0xa3603f:wall)
-  const columns=3+rank*2
+  const columns=4+Math.min(2,rank)*2
   for(let j=0;j<columns;j++){
    const x=.68*(j/(columns-1)-.5)
    part(6,x,.09,.318,.056,.35,.056,ivory)
    for(const y of [.09,.405])block(x,y,.318,.085,.038,.09,stone)
-   panel(library?'glass':'arcade',x*.75,.12,.193,.057,.242,.018)
+   if(Math.abs(x)>.12)panel(library?'glass':'arcade',x*.75,.12,.193,.057,.242,.018)
   }
+  block(0,.09,.199,.162,.269,.025,ivory)
+  block(0,.09,.216,.133,.244,.019,wood)
+  for(const s of signs){
+   block(s*.033,.115,.229,.052,.162,.011,0x935635)
+   block(s*.012,.184,.238,.006,.044,.009,gold)
+  }
+  block(0,.337,.221,.189,.027,.063,stone)
+  part(4,0,.364,.222,.205,.05,.064,ivory)
   for(const s of signs)for(let j=0;j<5;j++)block(s*.342,.09,.19-j*.127,.056,.35,.056,ivory)
   for(const s of signs)for(let j=0;j<3;j++)sideWindow(s,.306,.146,.116-j*.15,.086,.218,library?'glass':'arcade')
   for(let j=-2;j<=2;j++)panel('arcade',j*.106,.139,-.29,.087,.226)
   panel('medallion',0,.523,.448,.094,.093)
   block(0,.44,0,.84,.063,.811,ivory)
-  part(4,0,.5,0,.88,.19,.85,library?roof:stone)
+  const cover=museum?(style.kind==='brick'?roof:0x3c5266):library?roof:stone
+  part(4,0,.5,0,.88,.19,.85,cover)
+  if(museum||library){
+   block(0,.682,0,.034,.023,.868,cover)
+   for(const s of signs){
+    block(s*.419,.489,0,.055,.024,.866,cover)
+    part(4,0,.501,s*.429,.854,.177,.018,stone)
+    block(0,.49,s*.424,.883,.022,.046,ivory)
+   }
+  }
   part(4,0,.513,.431,.71,.134,.021,ivory)
   for(let j=-rank-2;j<=rank+2;j++)block(j*.063,.451,.41,.037,.04,.014,stone)
   if(rank>=2)for(const s of signs)finial(s*.384,.499,.384)
-  if(museum&&rank)dome(0,.46,-.08,.49,.45,.49,0x5a8984)
+  if(museum&&rank){
+   part(6,0,.55,-.08,.374,.153,.374,ivory)
+   part(6,0,.695,-.08,.401,.023,.401,stone)
+   dome(0,.614,-.08,.38,.253,.38,cover)
+   part(6,0,.85,-.08,.082,.038,.082,ivory)
+   dome(0,.884,-.08,.064,.036,.064,gold)
+  }
   if(museum&&rank===3)for(const s of signs)wing(s*.341,-.254,.217,.211,.472)
   if(library&&rank>=2)for(const s of signs){
    block(s*.31,.49,-.26,.17,.24,.17,wall)
@@ -424,10 +365,10 @@ export function landscapes(camp,grid,height,put,setLot,terrain){
    const sz=Math.min((along?wide:deep)*fill,sx*2.15)
    const sy=rise
    const level=Math.max(...lots.map(i=>height[i]))+.103
-   const global=(shape,x,y,z,a,h,b,color,turn=0,art)=>{
-    setLot(art!=null?-50000-art:(shape===4||shape===1)&&color===style.roof?-1.375:shape===0&&Math.max(a*sx,b*sz,h*sy)>.41?-1.25:-1)
+   const global=(shape,x,y,z,a,h,b,color,turn=0,art,roll=0)=>{
+    setLot(art!=null?-50000-art:(shape===4||shape===1||shape===10||shape===8)&&(color===style.roof||color===0x3c5266)?-1.375:shape===0&&Math.max(a*sx,b*sz,h*sy)>.41?-1.25:-1)
     const u=Math.cos(angle),v=Math.sin(angle),cross=turn===Math.PI/2
-    put(shape,cx+sx*x*u+sz*z*v,level+y*sy,cz+sz*z*u-sx*x*v,a*(cross?sz:sx),h*sy,b*(cross?sx:sz),color,angle+turn)
+    put(shape,cx+sx*x*u+sz*z*v,level+y*sy,cz+sz*z*u-sx*x*v,a*(cross?sz:sx),h*sy,b*(cross?sx:sz),color,angle+turn,roll)
    }
    for(const [n,i] of lots.entries()){
     const l=grid.lots[i],r=l.rotation*Math.PI/2

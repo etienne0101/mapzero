@@ -1,5 +1,6 @@
 // Small original line symbols, embedded so the HUD never waits on a font.
 const paths={
+ grid:'M3 3h18v18H3ZM9 3v18M15 3v18M3 9h18M3 15h18',
  back:'M2 12a10 10 0 1 0 20 0 10 10 0 1 0-20 0M2 12h20M12 2c-6 6-6 14 0 20 6-6 6-14 0-20M4 6q8 4 16 0M4 18q8-4 16 0',
  buildings:'M2 11l10-8 10 8M5 10v11h14V10M10 21v-8h4v8M16 6V3h3v6',
  ways:'M3 21 9 3h6l6 18M12 4v3m0 3v4m0 3v4',
@@ -9,6 +10,7 @@ const paths={
  remove:'m3 13 10-10 8 8-10 10H8l-5-5zm4-4 8 8m-5 4h12',
  undo:'M9 5 3 11l6 6M3 11h11q8 0 6 9',
  redo:'m15 5 6 6-6 6m6-6H10q-8 0-6 9',
+ stats:'M3 3v18h18M7 17v-5m5 5V6m5 11V9',
  overview:'M3 8V3h5m8 0h5v5m0 8v5h-5m-8 0H3v-5M7 12l5-4 5 4-5 4Z',
  focus:'M5 12a7 7 0 1 0 14 0 7 7 0 1 0-14 0M12 2v6m0 8v6M2 12h6m8 0h6',
  district:'m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2Zm6-2v16m6-14v16',

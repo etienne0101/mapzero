@@ -1,9 +1,10 @@
-import {built} from './courtyard.js'
+import {terrace} from './roadside.js'
+import {built,courtPlan} from './courtyard.js'
 import {isStreet} from './streets.js'
 import {dirs,N,X,Y} from './land.js'
 
 export function buildings(cells,grid){
- const unseen=new Set(Object.keys(cells).map(Number).filter(i=>!isStreet(cells[i].id)&&!['garden','monument','wall','path','quarry','gold','port'].includes(cells[i].id)))
+ const unseen=new Set(Object.keys(cells).map(Number).filter(i=>cells[i].id!=='span'&&!terrace(cells[i].id)&&!isStreet(cells[i].id)&&!['pasture','garden','monument','wall','path','quarry','gold','port'].includes(cells[i].id)))
  const groups=[]
  for(const i of unseen){
   const group=[i]
@@ -45,14 +46,27 @@ export function roofCell(i,has,gable,grid){
  return {triangles,ends}
 }
 
-export function terraces(cells,grid,group){
- const tiles=new Set()
+export function terraces(cells,grid,group,courts=new Map()){
+ const tiles=new Set(),left=new Set(group)
+ // A recessed terrace can span a whole connected floor, including narrow
+ // wings that would not qualify for a flat roof by themselves.
+ for(const first of left){
+  const floor=[first],{h}=cells[first]
+  left.delete(first)
+  let enclosed=true
+  for(const i of floor)for(const j of grid.lots[i].neighbors){
+   if(cells[j]?.id===cells[first].id&&cells[j].h===h){
+    if(left.delete(j))floor.push(j)
+   }else if(!built(cells,j,isStreet)||cells[j].h<=h)enclosed=false
+  }
+  if(!enclosed)continue
+  const plan=courtPlan(grid,floor,cells)
+  for(const i of floor){tiles.add(i);courts.set(i,plan)}
+ }
  for(const i of group){
   const {id,h}=cells[i],lot=grid.lots[i]
   const supports=j=>cells[j]?.id===id&&cells[j].h>=h
-  if(lot.neighbors.every(j=>supports(j)&&cells[j].h>h))tiles.add(i)
-  // A lower block closed in by taller buildings of any kind: a patio.
-  else if(lot.neighbors.length===4&&lot.neighbors.every(j=>built(cells,j,isStreet)&&cells[j].h>h))tiles.add(i)
+  if(courts.has(i))continue
   const around=new Set(lot.corners.flatMap(p=>p.faces))
   if(around.size>=8&&[...around].every(supports))
    for(const j of around)if(cells[j].h===h)tiles.add(j)

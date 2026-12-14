@@ -1,13 +1,15 @@
 import {X,Y,dirs} from './land.js'
 import {roofCell} from './roof.js'
-import {archway} from './estates.js'
+import {foundation,lowerFacade} from './foundations.js'
+import {clearance} from './commerce.js'
+import {isStreet} from './streets.js'
 
 // A college has a single great hall, flanked by galleries. The widest
 // exposed frontage determines where the portico and clock belong.
-export function university(group,cells,base,height,grid,put,set,face,style){
+export function university(group,cells,base,terrain,grid,put,set,face,style,clipped,cornerBay){
  const neighbor=(i,k)=>grid?grid.lots[i].neighbors[k]:i+dirs[k]
  const has=i=>cells[i]?.id==='college'
- const front=group.filter(i=>!has(neighbor(i,1)))
+ const front=group.filter(i=>!clipped.has(i)&&!has(neighbor(i,1)))
  const visible=new Set(front),wings=[]
  for(const i of front)if(visible.delete(i)){
   const row=[i]
@@ -21,7 +23,14 @@ export function university(group,cells,base,height,grid,put,set,face,style){
  const centre=r=>r[Math.floor(r.length/2)]
  const score=r=>r.length*1000+(grid?grid.lots[centre(r)].z:Y(centre(r)))
  const main=wings.sort((a,b)=>score(b)-score(a))[0]??group
- const hall=centre(main),large=group.length>=5
+ const accessible=i=>cells[i].porch==null&&(!cells[neighbor(i,1)]||isStreet(cells[neighbor(i,1)].id))
+ const middle=Math.floor(main.length/2)
+ let hall=centre(main)
+ for(let d=0;d<main.length;d++){
+  const bay=[main[middle-d],main[middle+d]].find(i=>i!=null&&accessible(i))
+  if(bay!=null){hall=bay;break}
+ }
+ const large=group.length>=5
  const limestone=0xf4dfb0,stone=0xb19b79,brick=style.kind==='brick'?style.wall:0xb87551
  const dark=0x263b49,copper=0x367369,brass=0xeaba57,banner=0x862d3e
  const roof=style.kind==='brick'?style.roof:0x3a4959
@@ -33,36 +42,69 @@ export function university(group,cells,base,height,grid,put,set,face,style){
   const top=base+h*.5+.18+extra
   const block=(a,b,c,w,t,d,color,angle=0,roll=0)=>put(0,x+a,b,z+c,w,t,d,color,angle,roll)
   const round=(b,w,t,c)=>put(6,x,b,z,w,t,w,c)
-  const porch=cells[i].porch,cut=porch==null?0:.5
-  if(cut){
-   const mouths=[-1,1].filter(sign=>cells[neighbor(i,porch+(sign<0?2:0))]?.porch==null)
-   archway(put,x,z,base,porch,brick,stone,limestone,brass,mouths)
-   for(const s of [-.407,.407])block(porch?s:0,height[i]-.2,porch?0:s,porch?.186:1,base-height[i]+.2,porch?1:.186,stone)
-  }else block(0,height[i]-.2,0,1,base-height[i]+.213,1,stone)
-  block(0,base+cut,0,1,top-base-cut,1,principal?limestone:brick)
+  const ground=terrain.get(i),porch=cells[i].porch,cut=.5*clearance(cells[i])
+  const wall=principal?limestone:brick
+  if(clipped.has(i)){
+   cornerBay(i,top,.274,roof,brick,limestone)
+   continue
+  }
+  foundation(put,i,cells[i],base,ground,k=>cells[neighbor(i,k)],wall,stone,limestone,brass)
+  block(0,base+cut,0,1,top-base-cut,1,wall)
   for(let side=0;side<4;side++){
    const next=neighbor(i,side),other=has(next)?cells[next].h:0
    const u=[1,0,-1,0][side],v=[0,1,0,-1][side],angle=Math.atan2(u,v)
    const at=(shape,a,b,w,t,d,color,out=.53,roll=0)=>put(shape,x+u*out+v*a,b,z+v*out-u*a,w,t,d,color,angle,roll)
-   if(!other&&!cut){
+   const grade=ground.edge(side),entry=principal&&side===1&&accessible(i)
+   const grand=entry&&large&&h>=2&&base-grade<.4
+   const landing=entry?Math.min(base,grade+.078):base
+   if(!other&&porch==null){
+    if(!entry)lowerFacade(at,base,grade,limestone,wall,isStreet(cells[next]?.id)||!cells[next]&&side===1,1,principal?4:3)
+    else if(base-landing>1.53)lowerFacade(at,base,landing+1.13,limestone,wall,false)
     at(0,0,base,1,.089,.086,stone,.512)
     for(const a of [-.454,.454])at(0,a,base,.084,top-base,.078,limestone,.515)
    }
-   for(let j=Math.max(other,cut?1:0);j<h;j++){
+   for(let j=Math.max(other,cut*2);j<h;j++){
     const y=base+j*.5+(j?.18:0),height=j?.5:.68
-    if(principal&&side===1&&!j){
-     // Deep entrance, stepped podium and a classical temple front.
-     at(9,0,y+.046,.814,.566,.03,dark,.516)
-     at(9,0,y+.072,.348,.453,.03,0x6d392a,.528)
-     for(const a of [-.083,.083])at(9,a,y+.19,.135,.27,.03,0x915533,.533)
-     at(9,0,y+.068,.017,.447,.03,brass,.539)
-     for(let step=0;step<4;step++)at(0,0,y-.065+step*.036,1.015-step*.048,.038,.351-step*.062,limestone,.656-step*.031)
-     for(const a of [-.37,-.219,.219,.37]){
-      at(6,a,y+.08,.077,.519,.077,limestone,.69)
-      for(const b of [.075,.554])at(0,a,y+b,.112,.052,.12,stone,.69)
+    if(grand&&j===1)continue
+    if(entry&&!j){
+     const cap=Math.min(base+(grand?1.18:.68),landing+(grand?1.25:.94))
+     const foot=ground.low-.16
+     // Each tread is a solid plinth embedded below the downhill corner.
+     for(let k=0;k<3;k++){
+      const level=landing-k*.026
+      at(0,0,foot,.91+k*.04,level-foot,.223+k*.051,k?stone:limestone,.61+k*.0255)
+      at(0,0,level-.016,.925+k*.035,.016,.037,limestone,.72+k*.051)
      }
-     at(0,0,y+.604,.959,.082,.281,limestone,.625)
-     at(0,0,y+.641,.919,.019,.031,brass,.769)
+     const w=large?.376:.292,t=grand?.535:large?.416:.365
+     at(9,0,landing,w+.095,t+.051,.03,dark,.53)
+     at(7,0,landing+t-w*.5,w+.071,w,.084,stone,.55)
+     at(2,0,landing+t-w*.45,w,.9*w,.049,dark,.55)
+     for(const s of [-1,1]){
+      at(9,s*w*.25,landing,w*.48,t,.024,0x603423,.574)
+      for(const f of [.095,.52])at(9,s*w*.25,landing+t*f,w*.37,t*.36,.02,0x904e32,.581)
+      at(0,s*.029,landing+t*.41,.012,.065,.018,brass,.594)
+     }
+     const beam=cap-.103
+     for(const a of [-.392,-.254,.254,.392]){
+      at(0,a,landing,.111,.052,.116,stone,.665)
+      at(6,a,landing+.05,.094,.027,.094,limestone,.665)
+      at(6,a,landing+.077,.073,beam-landing-.134,.073,limestone,.665)
+      at(6,a,beam-.057,.093,.024,.093,stone,.665)
+      at(0,a,beam-.033,.115,.033,.12,limestone,.665)
+     }
+     at(0,0,beam,.95,.092,.253,limestone,.62)
+     at(0,0,beam+.023,.961,.041,.027,dark,.748)
+     for(let k=-6;k<=6;k++)at(0,k*.072,beam+.031,.019,.024,.024,brass,.768)
+     at(0,0,cap-.019,1,.034,.293,limestone,.628)
+     if(grand&&h===2){
+      at(7,0,beam-.27,.166,.166,.051,brass,.545)
+      at(2,0,beam-.254,.135,.135,.039,dark,.553)
+      at(9,0,beam-.215,.053,.053,.022,brass,.577,Math.PI/4)
+     }else if(grand||cap<base+.65){
+      at(4,0,cap+.013,.982,.184,.263,stone,.631)
+      at(4,0,cap+.021,.794,.134,.026,limestone,.769)
+      at(6,0,cap+.066,.056,.05,.056,brass,.785)
+     }
      continue
     }
     const arcade=!j&&!principal
@@ -84,7 +126,7 @@ export function university(group,cells,base,height,grid,put,set,face,style){
     at(0,0,top-.081,1.05,.081,.119,limestone,.512)
     at(0,0,top-.114,1.024,.029,.082,stone,.514)
    }
-   if(side===1&&(principal||pavilion)&&!other){
+   if(side===1&&(principal||pavilion)&&!other&&(!principal||h>1&&!grand||h>2)){
     for(const a of [-.44,.44]){
      at(0,a,top-.499,.108,.377,.026,banner,.566)
      at(0,a,top-.473,.113,.024,.019,brass,.583)
@@ -115,7 +157,7 @@ export function university(group,cells,base,height,grid,put,set,face,style){
    put(10,x,top+1.081,z,.277,.176,.277,copper)
    put(5,x,top+1.231,z,.084,.094,.084,brass)
   }else{
-   const join=j=>has(j)&&j!==hall&&cells[j].h===h&&!pavilion&&!(large&&main.length>2&&(j===main[0]||j===main.at(-1)))
+   const join=j=>has(j)&&!clipped.has(j)&&j!==hall&&cells[j].h===h&&!pavilion&&!(large&&main.length>2&&(j===main[0]||j===main.at(-1)))
    for(const t of roofCell(i,join,false,grid).triangles)face(t,top,.274,roof)
    if(pavilion){
     block(0,top+.201,0,.033,.44,.033,brass)

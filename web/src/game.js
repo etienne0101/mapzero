@@ -1,7 +1,8 @@
+import {terrace} from './roadside.js'
 import {bridgeTypes} from './waterfront.js'
 import {berth,portOf,seaLink,atSea,remaining,wingAt,portMax} from './ports.js'
-import {exchanges} from './exchanges.js'
-import {shops,isShop,residences,usableFloors} from './commerce.js'
+import {exchanges,exportSurplus} from './exchanges.js'
+import {shops,isShop,residences,usableFloors,clearance} from './commerce.js'
 import {work,clearZone} from './zones.js'
 import {appendEdge,eraseEdge,planEdge,isLine,hasEdge} from './lines.js'
 import {footprint,isStreet} from './streets.js'
@@ -9,8 +10,8 @@ export const keys=['Bois','Pierre','Briques','Fer','Or']
 export const factors={
  Forêt:[1.65,.8,.65,1,.85],Plaine:[1,1,1,1,1],Rocailles:[.65,1.65,.65,1.4,1.2],Alluvions:[.85,.7,1.8,.7,1]
 }
-export const bounds={goldCost:['Or par extension',1,500,1],woodKm:['Bois par km',0,99,1],stoneKm:['Pierre par km',0,99,1],speed:['Calèche (km / jour)',1,60,1],area:['Surface cible (km²)',.5,1.3,.1],slope:['Pente maximale (%)',3,45,1],range:['Écart vertical au centre (m)',5,150,1],span:['Portée des ponts (m)',30,1000,10],settlers:['Habitants initiaux',1,50,1],expand:['Population pour un autre camp',0,200,1],housing:['Habitants par maison',1,20,1],floors:['Étages autorisés',1,7,1]}
-export const defaults={goldCost:10,woodKm:4,stoneKm:6,speed:12,area:1,slope:18,range:55,span:500,settlers:6,expand:18,housing:4,floors:7}
+export const bounds={goldCost:['Or par extension',1,500,1],woodKm:['Bois par km',0,99,1],stoneKm:['Pierre par km',0,99,1],speed:['Calèche (km / jour)',1,60,1],area:['Surface cible (km²)',.5,1.3,.1],slope:['Pente maximale (%)',3,45,1],range:['Écart vertical au centre (m)',5,150,1],bridgeGrade:['Pente maximale des rampes (%)',1,100,1],stoneLimit:['Pierre jusqu’à (cases)',0,80,1],span:['Portée des ponts (m)',30,1000,10],settlers:['Habitants initiaux',1,50,1],expand:['Population pour un autre camp',0,200,1],housing:['Habitants par maison',1,20,1],floors:['Étages autorisés',1,7,1]}
+export const defaults={goldCost:10,woodKm:4,stoneKm:6,speed:12,area:1,slope:18,range:55,bridgeGrade:25,stoneLimit:13,span:500,settlers:6,expand:18,housing:4,floors:7}
 const row=(name,cost,pop=0,requires='',yielding=null)=>({name,cost:[...cost,...Array(5-cost.length).fill(0)],pop,requires,yielding,open:false,enabled:true})
 export const catalog={
  home:row('Maison',[6,3]), saw:row('Scierie',[4,6],0,'',[0,9]), quarry:row('Carrière',[8],0,'',[1,8]),
@@ -24,7 +25,7 @@ export const catalog={
  jeweler:row(shops.jeweler.name,[6,10,6,2,6],30,'market'),bank:row(shops.bank.name,[10,18,12,4,8],40,'market'),
  college:row('Université',[20,15,18,8,4],30,'library'),
  manor:row('Manoir',[16,18,8,2],500),castle:row('Château',[18,30,14,4,2],500),
- garden:row('Jardin',[2]),monument:row('Monument',[3,6,2]),path:row('Chemin de terre',[0,1]),pedestrian:row('Rue piétonne',[0,2,1]),roman:row('Voie romaine',[0,4]),avenue:row('Voie arborée',[3,2]),boulevard:row('Boulevard',[4,6,2]),wall:row('Mur',[0,4]),quay:row('Quai',[2,4]),bridge:row('Pont',[5,3])
+ pasture:row('Prairie et élevage',[1]),woodDeck:row('Terrasse en bois',[2]),flowerDeck:row('Terrasse fleurie',[1,1]),garden:row('Jardin',[2]),monument:row('Monument',[3,6,2]),path:row('Chemin de terre',[0,1]),pedestrian:row('Rue piétonne',[0,2,1]),cycleway:row('Piste cyclable',[1,2]),roman:row('Voie romaine',[0,4]),avenue:row('Voie arborée',[3,2]),boulevard:row('Boulevard',[4,6,2]),wall:row('Mur',[0,4]),quay:row('Quai',[2,4]),bridge:row('Pont',[5,3])
 }
 export function initial(){
  return {sevenLevels:true,roads:[],transit:[],mail:[],day:1,stock:[36,30,0,0,0],rules:{...defaults},catalog:structuredClone(catalog),camps:[],rates:structuredClone(factors),expandFree:false}
@@ -51,9 +52,10 @@ export function production(g,c){
  return income.map((v,j)=>Math.round(v*g.rates[c.site.region][j]))
 }
 export function advance(g){
- const updated=new Set()
+ const updated=new Set(),outputs=new Map()
  for(const c of g.camps){
   const income=production(g,c)
+  outputs.set(c,income)
   const stock=c.stock??g.stock
   income.forEach((v,j)=>stock[j]+=v)
   c.books=(c.books??0)+Math.min(floors(c,'paper'),floors(c,'library'))
@@ -69,22 +71,40 @@ export function advance(g){
    goods:[0,0,0,0,0],sent:g.day,due:g.day+(m.due-m.sent)})
   m.received=true
  }
- if(g.roads.length||g.shipping?.length||g.transit?.length||g.trails?.length)exchanges(g,days)
- for(const c of g.camps)if(work(c))updated.add(c)
+ exchanges(g,days)
+ for(const c of g.camps){
+  const before=c.stock?.slice()
+  if(work(c))updated.add(c)
+  exportSurplus(g,c,outputs.get(c),before)
+ }
  return updated
 }
 // A single supported facade is enough. The neighbouring wings may have
 // different uses or heights. Never excavate a shop or house behind it
 // unless it belongs to the same continuous, supported wing.
-const built=c=>c&&c.zone==null&&!isStreet(c.id)&&!['wall','port','quarry','gold','garden','monument'].includes(c.id)
+export const canArch=c=>c&&c.id!=='span'&&!terrace(c.id)&&c.zone==null&&!isStreet(c.id)&&!['pasture','wall','port','quarry','gold','garden','monument'].includes(c.id)
+// A university enclosing a court keeps its perimeter, including bays
+// already fitted with a porch. Only the explicit tool may drill another.
+function closedWing(grid,cells,i){
+ const sides=grid.lots[i].neighbors.filter(j=>cells[j]?.id==='college')
+ if(sides.length<2)return false
+ const seen=new Set([i,sides[0]]),queue=[sides[0]]
+ for(const j of queue)for(const k of grid.lots[j].neighbors){
+  if(seen.has(k)||cells[k]?.id!=='college')continue
+  if(sides.includes(k))return true
+  seen.add(k);queue.push(k)
+ }
+ return false
+}
 export function passage(grid,cells,i){
  const c=cells[i]
- if(!grid||!built(c)||c.h<2||c.porch!=null)return
+ if(!grid||!canArch(c)||c.h<2||c.porch!=null)return
+ if(c.id==='college'&&closedWing(grid,cells,i))return
  const start=grid.lots[i]
  let best
  for(const axis of [1,0]){
   const side=l=>(axis+l.rotation)%2
-  const supported=l=>[1,3].every(k=>built(cells[l.neighbors[(side(l)+k)%4]]))
+  const supported=l=>[1,3].every(k=>canArch(cells[l.neighbors[(side(l)+k)%4]]))
   if(!supported(start))continue
   const path=[[i,side(start)]]
   let openings=0,roads=0
@@ -116,7 +136,18 @@ export function build(g,c,i,id,vertical=false,grid,edge){
  }
  const prev=c.cells[i]
  if(id==='remove'){
+  if(prev?.fly){
+   const key=prev.fly
+   for(const [j,p] of Object.entries(c.cells))if(p.fly===key){
+    if(p.added)delete c.cells[j]
+    else{delete p.fly;delete p.over;delete p.back;delete p.added}
+   }
+   return ''
+  }
   if(!prev)return 'Case vide'
+  for(const j of prev.oblique??[]){
+   if(c.cells[j]?.oblique)c.cells[j].oblique=c.cells[j].oblique.filter(n=>n!==i)
+  }
   if(prev.group){
    for(const [k,p] of Object.entries(c.cells))if(p.group===prev.group){
     if(p.prior)c.cells[k]=p.prior
@@ -124,7 +155,7 @@ export function build(g,c,i,id,vertical=false,grid,edge){
    }
    return ''
   }
-  if(prev.id==='port'&&prev.h===1&&!prev.wing){
+  if(prev.id==='port'&&prev.h===1&&prev.wing==null){
    if(Object.values(c.cells).some(p=>p.wing!=null))return 'Retire d’abord les ailes du port.'
    const a=g.camps.indexOf(c)
    if(g.shipping?.some(r=>r.a===a||r.b===a)||atSea(g,a))return 'Ferme les lignes et attends la fin des traversées.'
@@ -143,17 +174,19 @@ export function build(g,c,i,id,vertical=false,grid,edge){
   }
   if(prev.mate!=null)delete c.cells[prev.mate]
   if(prev.homes&&!--prev.homes)delete prev.homes
-  if(--prev.h===(prev.porch!=null?1:0))delete c.cells[i]
+  if(--prev.h===clearance(prev))delete c.cells[i]
   c.pop=Math.min(c.pop,capacity(g,c))
   return ''
  }
+ if(prev&&(terrace(id)||id==='pasture'))return "Emplacement occupé"
  if(prev?.zone!=null||id==='monument')return 'Emprise réservée'
  const lots=line?[]:footprint(i,id,vertical)
  for(const j of lots){
-  if(grid?!grid.lots[j]?.open:!c.site.mask[j]||c.site.bridges.some(b=>b.includes(j))||c.field.water[j])return 'Emprise non constructible'
+  if(id==='port'&&grid&&c.field.water[grid.lots[j]?.r]&&(prev?.id==='port'||wingAt(c,grid,grid.lots[j])))continue
+  if(grid?!(grid.lots[j]?.open||grid.lots[j]?.gentle&&(id==='cycleway'||id==='pasture'||terrace(id)||canArch({id}))):!c.site.mask[j]||c.site.bridges.some(b=>b.includes(j))||c.field.water[j])return 'Emprise non constructible'
   if(isStreet(id)&&c.cells[j])return 'Emplacement déjà occupé'
  }
- let dock=id==='port'&&berth(c,grid?.lots[i])
+ let dock=id==='port'&&!prev&&berth(c,grid?.lots[i])
  if(id==='port'&&prev?.id!=='port'){
   if(portOf(c)!=null){
    // Further parcels along the bank become wings of the same harbour.
@@ -253,7 +286,7 @@ export function send(g,a,b,goods,books,plan,letter,sea=false,visitors=0){
 }
 
 export function quoteLine(g,c,id,plan,commit=false){
- const unit=id==='bridge'&&bridgeTypes[plan.kind]?bridgeTypes[plan.kind].cost:g.catalog[id].cost
+ const unit=(plan.deck||id==='bridge')&&bridgeTypes[plan.kind]?bridgeTypes[plan.kind].cost:g.catalog[id].cost
  const cost=unit.map(v=>v*(plan.count||0))
  const stock=c.stock??g.stock
  const k=cost.findIndex((n,j)=>n>stock[j])

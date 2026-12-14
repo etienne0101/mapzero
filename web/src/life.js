@@ -1,18 +1,41 @@
+import {weather} from './weather.js'
 import {shops,residences,hallName,shopTitle,shopLevel} from './commerce.js'
-import {square} from './squares.js'
+import {square,furniture,offset} from './squares.js'
 import * as T from 'three'
 import {cycle,clockHour,atHour,position,separate,trafficPlan,gatesFor} from './traffic.js'
 
 const coats=[0xb54730,0x315c72,0x387465,0xc88427,0x765473,0x486399,0x802f38]
 const skin=[0xf7c08d,0xb9794c,0x82482e,0xe49a68,0xcd8654]
 const leather=0x472b22,wood=0x9b582d,linen=0xffe4b5
-const maxActors=128
+const maxActors=168
+
+// Reserve a whole ride before showing it. A saturated crossing can
+// otherwise stack many riders, especially near the settlers' depot.
+// This visual sample never changes the simulation or the flow map.
+function rideSample(trips){
+ const occupied=new Map(),skip=new Set()
+ for(const t of trips){
+  if(!t.vehicle||t.gate!=null||t.vehicle==='cart'||t.vehicle==='barrow')continue
+  const offset=t.origin===t.path[0]?0:1
+  const keys=[]
+  for(let k=0;k<t.path.length;k++){
+   const when=t.start+t.duration*t.lengths[k+offset]/t.length
+   const key=t.path[k]*1024+Math.round(when*2)
+   if(occupied.has(key)||(occupied.get(key-1)??0)+(occupied.get(key+1)??0)>=2){
+    skip.add(t);break
+   }
+   keys.push(key)
+  }
+  if(!skip.has(t))for(const key of keys)occupied.set(key,1)
+ }
+ return skip
+}
 
 function figures(scene){
  const material=new T.MeshLambertMaterial()
  const shapes=[new T.BoxGeometry(),new T.DodecahedronGeometry(.5),new T.CylinderGeometry(.5,.5,1,10),new T.TorusGeometry(.44,.06,4,12).rotateY(Math.PI/2)]
  const meshes=shapes.map((geo,k)=>{
-  const m=new T.InstancedMesh(geo,material,maxActors*[36,6,2,2][k])
+  const m=new T.InstancedMesh(geo,material,maxActors*[40,7,2,4][k])
   m.instanceMatrix.setUsage(T.DynamicDrawUsage)
   m.frustumCulled=false;m.count=0;scene.add(m)
   return m
@@ -32,14 +55,21 @@ function figures(scene){
  // Notables (ids from 300000) wear dark tailored coats and dresses, with a
  // top hat or a parasol, so the rich quarters read at a glance.
  const finery=[0x1f2a44,0x4a1f2b,0x2c3b2e,0x5e4a86,0x7a2f3f,0xe8dcc4]
- function walker(id,phase,detail,sit){
-  const notable=id>=300000
+ function walker(id,phase,detail,sit,purpose,pushing=false){
+  const notable=!purpose&&id>=300000
   const swing=Math.sin(phase)*(1-sit),bob=.004*Math.abs(swing)-.013*sit,coat=notable?finery[id%finery.length]:coats[id%coats.length],face=skin[id%skin.length]
   round(0,.009,0,.09,.008,.061,0x60563b)
   box(0,.105+bob,0,.052,.064,.039,coat,.061)
   round(0,.157+bob,.006,.048,.054,.048,face)
   if(!detail&&!sit){box(0,.048,0,.035,.08,.032,leather);return}
-  if(notable&&id%2){
+  if(purpose==='student'){
+   box(0,.181+bob,0,.059,.015,.054,0x253956)
+   box(0,.192+bob,0,.076,.007,.076,0x253956)
+   box(0,.116+bob,-.026,.048,.055,.018,0x98532b)
+  }else if(purpose==='tourist'){
+   part(2,0,.18+bob,.004,.093,.012,.09,0xf4cc82)
+   part(2,0,.19+bob,.004,.057,.022,.057,0xd49646)
+  }else if(notable&&id%2){
    box(0,.18+bob,.005,.04,.05,.04,0x17171b)
    box(0,.18+bob,.005,.066,.006,.066,0x17171b)
   }else if(notable){
@@ -50,15 +80,67 @@ function figures(scene){
    part(2,0,.181+bob,.004,.057,.017,.056,id%3?leather:linen)
    if(id%3===0)part(2,0,.174+bob,.005,.082,.005,.08,linen)
   }
-  box(0,.13+bob,.005,.052,.01,.046,linen)
+  if(!notable&&!purpose){
+   if(id%4===0)box(0,.079+bob,0,.068,.049,.055,coat)
+   if(id%5===2)box(0,.112+bob,-.026,.045,.046,.024,wood)
+   if(id%3===1)round(0,.165+bob,-.009,.053,.045,.043,id%2?0xcf995a:0x302421)
+  }
+  box(0,.13+bob,.005,.052,.01,.046,id%4?linen:0xd68c48)
   for(const sign of [-1,1]){
    const step=sign*swing,lift=Math.max(0,sign*Math.cos(phase))*(1-sit)
    const knee=.012*step+.009*lift
    box(sign*.013,.061+bob,knee+.026*sit,.019,.048,.021,0x374459,-step*.49-lift*.34-sit*1.52)
    box(sign*.013,.03+.01*lift,knee+.011*step-.009*lift+.049*sit,.017,.042,.019,0x364153,-step*.48+lift*.51)
    box(sign*.013,.012+.014*lift,.025*step+.006+.054*sit,.021,.016,.033,leather)
+   if(pushing){
+    box(sign*.033,.107+bob,.021,.017,.068,.019,coat,-.83)
+    round(sign*.033,.085,.05,.019,.019,.021,face)
+    continue
+   }
    box(sign*.033,.105+bob,-step*.011,.018,.053,.02,coat,step*.51)
    round(sign*.033,.079+bob,-step*.024+.006,.018,.021,.019,face)
+  }
+ }
+ // Frame tubes and limbs, oriented between two points in the rider plane.
+ function rod(a,b,c,y,z,r,color){
+  box(a,(b+y)/2,(c+z)/2,r,Math.hypot(y-b,z-c),r,color,Math.atan2(z-c,y-b))
+ }
+ function wheel(a,c,r,travel,detail){
+  part(3,a,r,c,2*r,2*r,2*r,0x302b2a)
+  if(detail)for(let k=0;k<3;k++)box(a,r,c,.006,1.85*r,.004,0xc5b49b,travel/r+k*Math.PI/3)
+ }
+ function ride(id,kind,travel,detail){
+  const coat=coats[id%7],face=skin[id%5],frame=id%2?0x237673:0x9f3927
+  const phase=travel/.088+id
+  round(0,.008,-.01,.105,.006,.28,0x685437)
+  wheel(0,.084,.053,travel,detail)
+  if(kind==='trike'){
+   for(const s of [-1,1])wheel(s*.063,-.078,.048,travel,detail)
+   box(0,.071,-.077,.124,.056,.08,wood)
+  }else wheel(0,-.078,.053,travel,detail)
+  if(kind==='trailer'){
+   rod(0,.055,-.08,.06,-.21,.011,leather)
+   box(0,.067,-.224,.129,.044,.137,wood)
+   box(0,.098,-.224,.106,.043,.11,0xc79e54)
+   for(const s of [-1,1])wheel(s*.071,-.224,.041,travel,detail)
+  }
+  rod(0,.053,-.078,.052,.004,.011,frame)
+  rod(0,.053,-.078,.116,-.024,.011,frame)
+  rod(0,.052,.004,.116,-.024,.01,frame)
+  rod(0,.052,.004,.114,.057,.011,frame)
+  rod(0,.053,.084,.151,.046,.009,leather)
+  box(0,.15,.046,.084,.009,.009,leather)
+  box(0,.146,-.008,.054,.07,.043,coat,.39)
+  round(0,.195,.014,.05,.053,.049,face)
+  round(0,.212,.011,.057,.029,.054,id%2?linen:leather)
+  for(const s of [-1,1]){
+   const foot=.052+s*.024*Math.sin(phase),toe=.004+s*.024*Math.cos(phase)
+   const knee=.035+(foot-.052)*.49
+   rod(.016*s,.117,-.023,.093,knee,.018,0x364153)
+   rod(.016*s,.093,knee,foot,toe,.016,0x364153)
+   box(.016*s,foot,toe,.02,.012,.031,leather)
+   rod(.03*s,.166,0,.148,.046,.016,coat)
+   round(.03*s,.148,.046,.017,.019,.019,face)
   }
  }
  function wagon(id,phase,travel,cargo,detail){
@@ -87,7 +169,8 @@ function figures(scene){
   }
   box(0,.071,-.145,.21,.024,.231,wood)
   box(0,.119,-.255,.18,.075,.015,wood)
-  box(0,.127,-.146,.159,.091,.151,[0x764329,0x8e9087,0xb75536,0x4d5963,0xe7b33c][cargo.good]??linen)
+  box(0,.127,-.146,.159,.091,.151,[0x764329,0x8e9087,0xb75536,0x4d5963,0xe7b33c,0x759141][cargo.good]??linen)
+  if(detail&&cargo.food)for(const s of [-1,1])round(s*.037,.184,-.145,.065,.055,.068,s===1?0xe39433:0xb8341d)
   if(detail)for(const s of [-1,1])box(s*.048,.173,-.146,.009,.009,.152,linen)
   box(0,.148,-.045,.054,.079,.043,coats[id%coats.length])
   round(0,.201,-.04,.049,.053,.05,skin[id%skin.length])
@@ -95,6 +178,17 @@ function figures(scene){
  }
  return {
   begin(){for(const m of meshes)m.count=0},
+  diner(seat,time){
+   x=seat.x;y=seat.y;z=seat.z;yaw=seat.angle;u=Math.cos(yaw);v=Math.sin(yaw);size=1
+   const s=seat.seed,gesture=Math.max(0,Math.sin(time*1.77+s*3))**4
+   const face=skin[s%5]
+   box(0,.089,0,.049,.067,.042,coats[s%7],.12)
+   round(0,.145-gesture*.005,.008,.05,.055,.052,face)
+   round(0,.161,.003,.054,.03,.053,s%3?leather:wood)
+   box(0,.053,.021,.043,.022,.063,0x3b4245)
+   box(.027,.108+gesture*.011,.027,.017,.019,.054,face,-gesture*.82)
+   round(.027,.112+gesture*.026,.051-gesture*.026,.021,.021,.021,face)
+  },
   actor(p,h,trip,zoom){
    x=p.x;y=h;z=p.z;yaw=p.yaw;u=Math.cos(yaw);v=Math.sin(yaw)
    size=1+(1-p.sit)*Math.max(0,Math.min(.36,.98/zoom-1))
@@ -114,13 +208,28 @@ function figures(scene){
     box(0,1.05,0,.85,.035,.037,wood)
     for(let j=0;j<6;j++)box(0,.5+j*.1,.05+.1*Math.sin(j*.61),.79-j*.022,.11,.055,j===4?0xb94c32:linen)
     box(.105,1.2,0,.22,.11,.018,0xc24730)
-    if(trip.good>=0)for(const side of [-1,1])box(side*.107,.3,-.32,.19,.19,.34,trip.good===1?0x9e9d95:0xbc7134)
+    if(trip.good>=0)for(const side of [-1,1])box(side*.107,.3,-.32,.19,.19,.34,trip.good===5?0x749343:trip.good===1?0x9e9d95:0xbc7134)
     for(let j=0;j<Math.min(6,trip.visitors);j++){
      const a=j%2?.105:-.105,b=.18+.14*Math.floor(j/2)
      box(a,.29,b,.08,.13,.08,coats[j]);round(a,.385,b,.076,.083,.076,skin[j%5])
     }
-   }else if(trip.cargo)wagon(trip.person,step,p.stride,trip.cargo,zoom>.56)
-   else walker(trip.person,step,zoom>.56,p.sit)
+   }else if(trip.sidewalk&&trip.cargo){
+    walker(trip.person,step,true,0,null,true)
+    box(0,.12,.08,.084,.07,.065,wood)
+   }else if(trip.vehicle==='barrow'||trip.ground&&trip.cargo){
+    walker(trip.person,step,true,0,null,true)
+    wheel(0,.195,.04,p.stride,zoom>.65)
+    for(const s of [-1,1])rod(s*.034,.087,.032,.045,.195,.009,wood)
+    box(0,.084,.132,.115,.043,.12,wood,.14)
+    round(0,.114,.135,.103,.059,.098,trip.cargo.food?0x709e46:0xbe854f)
+   }else if(trip.vehicle&&trip.vehicle!=='cart')ride(trip.person,trip.vehicle,p.stride,zoom>.65)
+   else if(trip.cargo){
+    size*=trip.cargo.qty>=8?1.15:trip.cargo.qty<5?.86:1
+    wagon(trip.person,step,p.stride,trip.cargo,zoom>.56)
+   }else{
+    size*=1+(1-p.sit)*((trip.person%6)-2)*.036
+    walker(trip.person,step,zoom>.56,p.sit,trip.purpose)
+   }
   },
   finish(){
    for(const m of meshes){
@@ -147,7 +256,8 @@ function backdrop(renderer,overlay){
    uniform sampler2D town;
    uniform sampler2D terrainDepth;
    void main(){
-    gl_FragDepth=texture2D(terrainDepth,coords).r;
+    float depthValue=texture2D(terrainDepth,coords).r;
+    gl_FragDepth=depthValue;
     gl_FragColor=texture2D(town,coords);
     #include <colorspace_fragment>
    }`
@@ -182,9 +292,11 @@ export function life({root,camp,game,grid,scene,renderer,camera,sample,paint,dra
  hud.className='movement'
  hud.innerHTML=`<div><button class="run" title="Suspendre la circulation">Ⅱ</button>
  <button class="period" title="Passer au créneau suivant"></button>
+ <details class="destinations"><summary>Accès</summary><div class="exits"></div></details>
  <button class="density" aria-pressed="false">Flux</button></div>
- <small></small><div class="legend" hidden>Peu <i></i> Fréquenté</div><div class="exits"></div>`
+ <small></small><div class="legend" hidden>Peu <i></i> Fréquenté</div>`
  root.append(hud)
+ const climate=weather(hud,scene,overlay,draw)
  const get=s=>hud.querySelector(s)
  let time=atHour(7.6),paused=false,heat=false,plan,gates=[],signs=[],last=0,frame=0,visible=0,stale=true,previous=''
  const point=new T.Vector3()
@@ -193,6 +305,7 @@ export function life({root,camp,game,grid,scene,renderer,camera,sample,paint,dra
   gates=gatesFor(game,camp,grid)
   if(gates.filter(g=>!g.water&&!g.ground).length!==n)save()
   for(const {label} of signs)label.remove()
+  get('.destinations').hidden=!gates.length
   get('.exits').replaceChildren()
   signs=gates.map(gate=>{
    const label=document.createElement('span'),link=document.createElement('button')
@@ -205,12 +318,14 @@ export function life({root,camp,game,grid,scene,renderer,camera,sample,paint,dra
    link.onclick=()=>{
     const flow=plan.trips.filter(t=>t.gate===gate.b&&!!t.sea===!!gate.water)
     const boats=flow.filter(t=>t.boat)
-    const t=boats.length?boats[turn++%boats.length]:flow.find(t=>t.cargo)??flow[0]
+    const focus=boats.length?boats:[...flow.filter(t=>t.cargo?.food),...flow.filter(t=>t.purpose),...flow.filter(t=>!t.purpose&&!t.cargo?.food)]
+    const t=focus.length?focus[turn++%focus.length]:null
     if(t){
      time=Math.max(0,t.start+t.crossing-3)
      status()
     }
     if(heat)get('.density').click()
+    get('.destinations').open=false
     hud.dispatchEvent(new CustomEvent('gate',{detail:gate}))
    }
    get('.exits').append(link)
@@ -236,6 +351,7 @@ export function life({root,camp,game,grid,scene,renderer,camera,sample,paint,dra
   previous=title
   get('.period').textContent=title
   if(plan.trips.length)get('small').textContent=plan.employed+' / '+camp.pop+' en emploi · '+plan.carts+' convois'
+  get('.period').title=get('small').textContent+' · Passer au créneau suivant'
   get('small').title='Habitants affectés à un emploi accessible. Journée animée indépendante du bouton Jour suivant.'
  }
  // Planning every journey takes tens of milliseconds in a large town.
@@ -248,8 +364,33 @@ export function life({root,camp,game,grid,scene,renderer,camera,sample,paint,dra
   if(pending)return
   pending=idle?requestIdleCallback(()=>{pending=0;replan();draw()},{timeout:250}):setTimeout(()=>{pending=0;replan();draw()},40)
  }
+ let diners=[],onscreen=[],fast=false
  function replan(){
+  diners=[]
+  for(const key in camp.cells){
+   const i=+key
+   if(!square(grid,camp.cells,i))continue
+   for(const {dining,a,b,side} of furniture(grid,camp.cells,i))if(dining){
+    const [tx,tz]=grid.at(i,...offset(side,a,b))
+    for(const s of [-1,1]){
+     const [x,z]=grid.at(i,...offset(side,a+s*.092,b))
+     diners.push({x,z,y:sample(x,z),angle:Math.atan2(tx-x,tz-z),seed:i+diners.length})
+    }
+   }
+  }
+  const oldPlan=plan
   plan=trafficPlan(camp,grid,game,gates)
+  plan.skip=rideSample(plan.trips)
+  // Preserve steering and pedal phase across unrelated construction edits.
+  if(oldPlan){
+   const key=t=>[t.person,t.start,t.vehicle,t.path[0],t.path.at(-1),t.length].join('/')
+   const active=new Map()
+   for(const t of oldPlan.schedule[Math.floor(time)])if(motion.has(t))active.set(key(t),motion.get(t))
+   for(const t of plan.schedule[Math.floor(time)]){
+    const pose=active.get(key(t))
+    if(pose)motion.set(t,pose)
+   }
+  }
   wear?.(plan.trails??[])
   hud.hidden=!!demo&&!camp.demo
   if(demo){time=atHour(7.6);heat=false;get('.density').setAttribute('aria-pressed','false');get('.legend').hidden=true}
@@ -267,29 +408,54 @@ export function life({root,camp,game,grid,scene,renderer,camera,sample,paint,dra
  }
  const motion=new WeakMap()
  let moved=-Infinity,shown=null
- function show(rebuild=false){
+ function show(rebuild=false,light=false){
+  if(rebuild){
+   if(climate.active()&&!frame)frame=requestAnimationFrame(tick)
+   fast=light;onscreen=[]
+   if(camera.zoom>.74)for(const seat of diners){
+    point.set(seat.x,seat.y,seat.z).project(camera)
+    if(Math.abs(point.x)<1.03&&Math.abs(point.y)<1.03)onscreen.push(seat)
+    if(onscreen.length>=32)break
+   }
+  }
   if(rebuild){overlay.fog=scene.fog;layout();stale=true;moved=performance.now()}
   shown=document.timeline.currentTime
   const old=visible
   const actors=[]
   visible=0;people.begin()
-  if(camera.zoom>.245&&!heat)for(const trip of plan.schedule[Math.floor(time)]){
+  const scheduled=plan.schedule[Math.floor(time)]
+  // Give people already on screen priority when the crowd budget is full.
+  let candidates=scheduled
+  if(!heat&&camera.zoom>.245&&scheduled.length>maxActors){
+   const current=[],incoming=[]
+   for(const t of scheduled){
+    const dt=time-motion.get(t)?.time
+    ;(dt>=0&&dt<.15?current:incoming).push(t)
+   }
+   candidates=current.concat(incoming)
+  }
+  if(camera.zoom>.245&&!heat)for(const trip of candidates){
    if(visible>=maxActors)break
+   if(plan.skip.has(trip))continue
    const p=position(trip,time)
    if(!p)continue
    const height=p.deck??sample(p.x,p.z)
    point.set(p.x,height,p.z).project(camera)
    if(Math.abs(point.x)>1.08||Math.abs(point.y)>1.08)continue
    if(trip.boat)people.actor(p,height+.01,trip,camera.zoom)
-   else actors.push({p,trip})
+   else actors.push({p,trip,height})
    visible++
   }
   if(visible){
    separate(actors,Math.max(1,Math.min(1.36,.98/camera.zoom)),motion,time)
    for(const {p,trip} of actors)people.actor(p,(p.deck??sample(p.x,p.z))+.012,trip,camera.zoom)
   }
-  if(!old&&!visible&&!rebuild)return
-  if(!visible){renderer.render(scene,camera);stale=true;return}
+  if(!heat)for(const seat of onscreen){
+   if(visible>=maxActors)break
+   people.diner(seat,time);visible++
+  }
+  if(!climate.active()&&!old&&!visible&&!rebuild)return
+  if(!visible&&!climate.active()){renderer.render(scene,camera);stale=true;return}
   people.finish()
   if(stale&&performance.now()-moved<250)return background.direct(scene,overlay,camera)
   if(stale){background.capture(scene,camera);stale=false}
@@ -298,20 +464,23 @@ export function life({root,camp,game,grid,scene,renderer,camera,sample,paint,dra
  let pace=16.7,previousFrame=0
  function tick(t){
   frame=0
-  if(paused||!plan.trips.length)return
+  if(!climate.active()&&(paused||!plan.trips.length&&!diners.length))return
   frame=requestAnimationFrame(tick)
   // Figures move at 60 fps while frames keep pace, and fall back to
   // 30 fps on a loaded or hot machine. The town stays cached.
   if(previousFrame)pace=pace*.92+Math.min(50,t-previousFrame)*.08
   previousFrame=t
-  if(t-last<(visible?pace>20?32:15:100))return
-  const dt=last?Math.min(.18,(t-last)/1000):0
+  // A live backdrop filter can cost more than the cached city on a
+  // constrained compositor. Retain the gradients and drop only the blur.
+  if(t-last<(visible||climate.active()?pace>20?32:15:100))return
+  const dt=last?Math.min(.066,(t-last)/1000):0
   last=t
-  if(document.hidden||document.querySelector(demo?'dialog[open]':'.studio,dialog[open]'))return
-  time=(time+dt)%cycle;status()
+  if(fast||document.hidden||document.querySelector(demo?'dialog[open]':'.studio,dialog[open]'))return
+  if(climate.active())climate.step(dt)
+  if(!paused){time=(time+dt)%cycle;status()}
   // The camera already drew this frame, with the figures.
   if(shown===document.timeline.currentTime)return
-  if(camera.zoom>.245&&!heat)show()
+  if(climate.active()||camera.zoom>.245&&!heat)show()
  }
  get('.run').onclick=()=>{
   paused=!paused;get('.run').textContent=paused?'▶':'Ⅱ'
@@ -328,13 +497,13 @@ export function life({root,camp,game,grid,scene,renderer,camera,sample,paint,dra
  }
  connections()
  return {
-  connections,population,show,
+  connections,population,show,climate,
   gates:()=>gates,
   onGate:fn=>hud.addEventListener('gate',e=>fn(e.detail)),
   info(i){
    const f=plan.flow.get(i)
    const plaza=square(grid,camp.cells,i)
-   if(f)return (plaza?'Place · ':'')+f.foot+' passages à pied · '+f.carts+' en charrette / jour'
+   if(f)return (plaza?'Place · ':'')+(f.foot+f.carts)+' passages / jour · '+(f.bikes??0)+' à vélo · '+f.carts+' livraisons'
    if(plaza)return 'Place · '+game.catalog[camp.cells[i].id].name
    const cell=camp.cells[i]
    if(!cell)return ''
@@ -363,7 +532,7 @@ export function life({root,camp,game,grid,scene,renderer,camera,sample,paint,dra
    cancelAnimationFrame(frame);hud.remove()
    if(pending)(idle?cancelIdleCallback:clearTimeout)(pending)
    for(const s of signs)s.label.remove()
-   people.dispose();background.dispose()
+   people.dispose();background.dispose();climate.dispose()
   }
  }
 }

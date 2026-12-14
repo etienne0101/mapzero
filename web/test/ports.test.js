@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {initial,build,advance,send,production} from '../src/game.js'
-import {berth,openLine,approach} from '../src/ports.js'
+import {berth,openLine,approach,remaining} from '../src/ports.js'
 import {C,ids,X,Y,shape} from '../src/land.js'
 import {townMesh} from '../src/mesh.js'
 import {trafficPlan,gatesFor,position} from '../src/traffic.js'
@@ -107,4 +107,20 @@ test('le port s’agrandit librement : niveaux au-delà de 4 et ailes le long de
  // The main port keeps its last level while wings stand.
  for(let k=0;k<5;k++)build(g,c,dock.i,'remove',false,grid)
  assert.match(build(g,c,dock.i,'remove',false,grid),/ailes/)
+})
+
+test('le surplus agricole utilise le chenal même sans camp destinataire',()=>{
+ const g=initial(),c=camp(43.5)
+ g.camps.push(c)
+ assert.equal(build(g,c,dock.i,'port',false,grid),'')
+ for(const l of grid.lots.filter(l=>l.open&&l.i!==dock.i).slice(0,16))c.cells[l.i]={id:'pasture',h:1}
+ advance(g)
+ assert.equal(c.balance.river,40)
+ assert.equal(remaining(g,{a:0,b:0},0).goods,0)
+ assert.ok(gatesFor(g,c,grid).some(g=>g.name==='Hors territoire'&&g.water.length>1))
+ assert.equal(c.balance.outside,74)
+ const boats=trafficPlan(c,grid,g).trips.filter(t=>t.boat&&t.external)
+ assert.equal(boats.length,2)
+ assert.ok(boats[1].start>boats[0].start+boats[0].duration)
+ assert.equal(g.transit.length,0)
 })

@@ -15,6 +15,19 @@ export function offset(side,a,b){
 export function furniture(grid,cells,i){
  const {neighbors}=grid.lots[i],id=cells[i].id
  const plaza=square(grid,cells,i),items=[]
+ // Keep both diagonals clear. A lantern can stand on an unused corner.
+ if(cells[i].oblique?.length){
+  const corners=grid.lots[i].corners
+  const used=corners.map(v=>v.faces.some(j=>cells[i].oblique.includes(j)))
+  const corner=used.findIndex((busy,k)=>!busy&&!used[(k+2)%4])
+  if(corner>=0&&i%2===0)items.push({type:'lamp',side:(corner+3)%4,a:.33,b:.34})
+  return items
+ }
+ if(id==='cycleway'){
+  const side=neighbors.findIndex(j=>!isStreet(cells[j]?.id))
+  if(side>=0&&i%2===0&&!cells[neighbors[side]])items.push({type:'lamp',side,a:0,b:.46})
+  return items
+ }
  const sides=[0,1,2,3].filter(s=>!isStreet(cells[neighbors[s]]?.id))
  const vacant=[]
  for(const side of sides){
@@ -22,7 +35,11 @@ export function furniture(grid,cells,i){
   if(neighbor?.porch!=null)continue
   const shop=shops[neighbor?.id]
   if(shop?.terrace){
-   for(const a of [-.21,.21])items.push({type:'table',side,a,b:.292,color:shop.color})
+   // Set tables only on the restaurant frontage. Keep the centre
+   // and the corners of the square clear for through traffic.
+   const crowded=sides.some(k=>k!==side&&shops[cells[neighbors[k]]?.id]?.terrace)
+   const row=plaza?(crowded?[-.146,.146]:[-.286,0,.286]):[-.21,.21]
+   for(const a of row)items.push({type:'table',side,a,b:plaza&&!crowded?.237:.292,color:shop.color,dining:plaza})
   }else if(!shop)vacant.push(side)
  }
  // Interior promenades can be bordered entirely by other paving.
@@ -34,7 +51,7 @@ export function furniture(grid,cells,i){
   const side=vacant[i%vacant.length]
   const add=(type,a,b)=>items.push({type,side,a,b})
   if(id==='boulevard'?(grid.lots[i].col+grid.lots[i].row)%3===1:id!=='path'||i%3===0)add('bench',-.136,.329)
-  if(plaza||id==='pedestrian'||id==='avenue'&&i%3===0)add('lamp',.298,.359)
+  if(plaza||id==='pedestrian'||(id==='path'?i%5===0:i%2===0))add('lamp',.298,.359)
   if(plaza)add('flowers',.119,.346)
   if(id==='avenue'){
    add('tree',.035,.415)
@@ -60,7 +77,7 @@ export function benchAt(grid,cells,i){
 
 // tree(x, z), when given, replaces the default street tree.
 export function furnish(grid,cells,i,place,tree){
- for(const {type,side,a,b,color} of furniture(grid,cells,i)){
+ for(const {type,side,a,b,color,dining} of furniture(grid,cells,i)){
   const [x,z]=offset(side,a,b)
   const angle=[Math.PI/2,0,-Math.PI/2,Math.PI][side]
   const part=(k,u,h,v,w,t,d,c)=>{
@@ -94,9 +111,16 @@ export function furnish(grid,cells,i,place,tree){
     box(k*.118,-.021,0,.012,.135,.065,iron)
     box(k*.073,-.023,0,.014,.079,.056,iron)
    }
-   if(a<=0){
+   if(dining){
+    for(const s of [-1,1]){
+     part(6,s*.034,.111,0,.046,.009,.046,0xfff0d3)
+     part(5,s*.034,.119,0,.026,.014,.024,s===1?0xb74328:0x87a345)
+    }
+    box(0,.109,.035,.019,.048,.019,0x477253)
+   }
+   if(dining?a===0:a<=0){
     box(0,.109,0,.012,.181,.012,iron)
-    part(3,0,.275,0,.267,.077,.267,color)
+    part(3,0,.275,0,dining?.31:.267,.077,dining?.31:.267,color)
     part(5,0,.349,0,.036,.025,.036,0xffd18b)
    }
   }

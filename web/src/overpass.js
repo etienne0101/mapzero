@@ -1,0 +1,169 @@
+import {S} from './land.js'
+import {isStreet} from './streets.js'
+import {chord,waterfront} from './waterfront.js'
+
+// Start with the shallowest feasible ramps, keeping some grade in reserve
+// to round their ends. Relax curvature without lowering any clearance.
+export function smoothProfile(points,limit){
+ const n=points.length-1,base=points.map(p=>p.deck),s=[0]
+ for(let i=1;i<=n;i++)s.push(s[i-1]+Math.hypot(points[i].x-points[i-1].x,points[i].z-points[i-1].z))
+ let required=0
+ for(let i=0;i<=n;i++){
+  if(i)required=Math.max(required,(base[i]-base[0])/s[i])
+  if(i<n)required=Math.max(required,(base[i]-base[n])/(s[n]-s[i]))
+ }
+ if(required>limit+1e-9)return false
+ const grade=Math.min(limit,required*1.42)
+ const y=base.slice(),step=s.map((v,i)=>i?(v-s[i-1])*grade:0)
+ for(let i=1;i<=n;i++)y[i]=Math.max(y[i],y[i-1]-step[i])
+ for(let i=n-1;i>=0;i--)y[i]=Math.max(y[i],y[i+1]-step[i+1])
+ // Minimise the second differences. Virtual level samples at both ends
+ // ease the transition to the street. Alternate directions for symmetry.
+ for(let pass=0;pass<360;pass++){
+  for(let j=1;j<n;j++){
+   const i=pass%2?n-j:j
+   const low=Math.max(base[i],y[i-1]-step[i],y[i+1]-step[i+1])
+   const high=Math.min(y[i-1]+step[i],y[i+1]+step[i+1])
+   const target=(4*(y[i-1]+y[i+1])-y[Math.max(0,i-2)]-y[Math.min(n,i+2)])/6
+   y[i]=Math.max(low,Math.min(high,target))
+  }
+ }
+ for(let i=1;i<n;i++)points[i].deck=y[i]
+ return true
+}
+
+const ease=t=>{t=Math.min(1,Math.max(0,t));return t*t*(3-2*t)}
+// Turn the last few metres into the incoming road, even on a skew grid.
+function landing(grid,cells,lot,ux,uz){
+ const options=[...lot.neighbors,...(cells[lot.i]?.oblique??[])]
+ let best=.65,bend=0
+ for(const i of options){
+  if(!elevatedRoad(cells[i]?.id))continue
+  const l=grid.lots[i],x=lot.x-l.x,z=lot.z-l.z
+  const dot=x*ux+z*uz,score=dot/Math.hypot(x,z)
+  if(score>best){best=score;bend=(ux*z-uz*x)/dot}
+ }
+ return bend
+}
+
+export const elevatedRoad=id=>isStreet(id)&&!waterfront(id)
+export function overpass(c,grid,a,b,id,span,sample,{bridgeGrade=25,stoneLimit=13}={}){
+ const dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz)
+ if(len<2||!a.open||!b.open)return {error:'Choisis deux appuis libres et plus éloignés.'}
+ if(len*S>span)return {error:'Portée maximale · '+span+' m'}
+ const run=chord(grid,a,b)
+ if(run.at(-1)?.lot!==b)return {error:'Tracé hors du territoire.'}
+ const n=Math.ceil(len*4),step=len/n,grade=bridgeGrade/100,width=id==='boulevard'?1.36:id==='path'?.72:1
+ const points=[],patch={},fly='p'+a.i+'-'+b.i
+ const ends=new Set([a.i,b.i])
+ const nearby=new Set()
+ for(const {lot} of run)for(const p of lot.corners)for(const i of p.faces)nearby.add(grid.lots[i])
+ function nearest(x,z){
+  let best=Infinity,id=-1
+  for(const l of nearby){
+   const d=(x-l.x)**2+(z-l.z)**2
+   if(d<best){best=d;id=l.i}
+  }
+  return id
+ }
+ const error='Allonge les rampes · pente maximale '+bridgeGrade+' %'
+ for(const {lot} of run){
+  const old=c.cells[lot.i]
+  if(old&&(!elevatedRoad(old.id)||old.fly)||c.field.water[lot.r])return {error:'Passage occupé ou sur l’eau.'}
+  const base=id==='boulevard'?'roman':id
+  patch[lot.i]={...(old??{id:ends.has(lot.i)?base:'span',h:1,vertical:Math.abs(dz)>Math.abs(dx)}),fly,added:!old}
+ }
+ const left=landing(grid,c.cells,a,dx/len,dz/len),right=landing(grid,c.cells,b,-dx/len,-dz/len)
+ const reach=Math.min(2.2,len*.45)
+ const inset=d=>d*Math.max(0,1-d/reach)**2
+ // Sample both edges too, including at very oblique crossings.
+ for(let k=0;k<=n;k++){
+  const offset=left*inset(k*step)-right*inset((n-k)*step)
+  const x=a.x+dx*k/n-offset*dz/len,z=a.z+dz*k/n+offset*dx/len
+  let floor=sample(x,z),under=false
+  for(const side of [-.49,0,.49]){
+   const u=x-side*width*dz/len,v=z+side*width*dx/len
+   const i=nearest(u,v),old=c.cells[i]
+   if(old&&(!elevatedRoad(old.id)||old.fly))return {error:'Le tablier touche une construction.'}
+   if(!ends.has(i)&&old)under=true
+   if(k&&k<n)floor=Math.max(floor,sample(u,v))
+  }
+  const ramp=Math.min(k,n-k)*step
+  points.push({x,z,deck:floor+(under?.43:.10*ease(ramp/2.6)),under})
+ }
+ if(!smoothProfile(points,grade))return {error}
+ const kind=len<=stoneLimit?'stone':'wood'
+ const deck={points,id,width,kind,a:a.i,b:b.i}
+ patch[a.i].over=deck
+ patch[b.i].back=a.i
+ return {deck,patch,kind,count:Math.ceil(len)}
+}
+
+// Adjacent strips share their cross section, including the curb and the
+// centre line. This avoids gaps and overlapping planks at changes of slope.
+export function drawOverpass({points,width,id,kind},sample,put){
+ const stone=kind!=='wood',rail=stone?0xa38f79:0x67442f
+ const vertices=[],colors=[],n=points.length-1
+ const frames=points.map((p,k)=>{
+  const a=points[Math.max(0,k-1)],b=points[Math.min(n,k+1)]
+  const d=Math.hypot(b.x-a.x,b.z-a.z),u=(b.x-a.x)/d,v=(b.z-a.z)/d
+  const fade=ease(Math.min(k,n-k)/Math.min(5,n/2))
+  const half=id==='cycleway'?.48+(width/2-.48)*fade:width/2
+  return (offset,h=0)=>{
+   const x=p.x-offset*v*half,z=p.z+offset*u*half
+   const y=p.deck+(1-fade)*(sample(x,z)-sample(p.x,p.z))
+   return [x,y+.009+h,z]
+  }
+ })
+ function panel(a,b,c,d,color){
+  for(const p of [a,b,c,b,d,c]){vertices.push(...p);colors.push(...color)}
+ }
+ const trim=stone?[.39,.315,.238]:[.195,.089,.04]
+ for(let k=1;k<=n;k++){
+  const a=frames[k-1],b=frames[k]
+  const strip=(l,r,color,h=0)=>panel(a(l,h),a(r,h),b(l,h),b(r,h),color)
+  if(id==='cycleway'){
+   const t=k%2?1:.97
+   const pink=[.63*t,.435*t,.394*t],walk=[.46,.43,.39]
+   strip(-.025,.025,[.90,.74,.69])
+   for(const sign of [-1,1]){
+    const band=(l,r,col,h)=>sign>0?strip(l,r,col,h):strip(-r,-l,col,h)
+    band(.025,.53,pink)
+    band(.53,.56,[.36,.29,.25])
+    band(.56,1,walk)
+   }
+   if(k<n){
+    const joint=f=>{const x=a(f),y=b(f);return y.map((v,j)=>v+(x[j]-v)*.03+(j===1?.002:0))}
+    for(const s of [-1,1])panel(joint(.026*s),joint(.53*s),b(.026*s,.002),b(.53*s,.002),[.49,.33,.30])
+   }
+  }else if(stone){
+   strip(-.71,.71,[.39,.35,.29])
+   for(const sign of [-1,1]){
+    const band=(l,r,col)=>sign>0?strip(l,r,col):strip(-r,-l,col)
+    band(.71,.75,[.275,.23,.18])
+    band(.75,.79,[.78,.69,.53])
+    band(.79,1,k%2?[.66,.56,.415]:[.63,.53,.39])
+   }
+  }else strip(-1,1,k%2?[.47,.245,.103]:[.41,.21,.088])
+  panel(a(1,-.086),a(-1,-.086),b(1,-.086),b(-1,-.086),trim)
+  for(const s of [-1,1]){
+   const l=s>0?b:a,r=s>0?a:b
+   panel(l(s,.005),r(s,.005),l(s,-.086),r(s,-.086),trim)
+   const railHeight=i=>.025+.106*ease(Math.min(i,n-i)/4)
+   const [x,y,z]=a(s*.96,railHeight(k-1)),[X,Y,Z]=b(s*.96,railHeight(k))
+   const dx=X-x,dz=Z-z,dy=Y-y,angle=Math.atan2(-dz,dx)
+   put(0,(x+X)/2,(y+Y)/2-.016,(z+Z)/2,Math.hypot(dx,dy,dz)+.009,.032,.034,rail,angle,Math.atan2(dy,Math.hypot(dx,dz)))
+   const floor=y-railHeight(k-1)
+   if(k%2&&k>1&&k<n)put(0,x,floor-.018,z,.041,y-floor+.019,.041,rail,angle)
+   if(k===2||k===n-1){
+    const [u,h,v]=frames[k===2?1:n-1](s*.96)
+    put(0,u,h-.012,v,.071,.105,.071,stone?0xb4a895:rail,angle)
+    put(0,u,h+.093,v,.083,.017,.083,0xd3be98,angle)
+   }
+   const ground=sample(x,z)
+   if(id!=='bridge'&&k%6===1&&floor-ground>.14&&!points.slice(Math.max(0,k-4),k+3).some(r=>r.under))
+    put(0,x,ground-.03,z,.108,floor-ground,.106,stone?0x998775:rail,angle)
+  }
+ }
+ return {vertices,colors}
+}

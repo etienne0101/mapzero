@@ -121,11 +121,12 @@ export function traceLine(grid,cells,start,end,id){
 
 // A* on lot centres for single-width roads. Prefer straight runs, leave
 // existing paving intact and never charge it again at a junction.
-export function traceStreet(grid,cells,start,end,id){
+export function traceStreet(grid,cells,start,end,id,free=false){
+ const diagonal=free||id==='cycleway'
  const queue=new TinyQueue([],(a,b)=>a.score-b.score||a.rest-b.rest)
  const best=new Map()
  const dx=end.col-start.col,dz=end.row-start.row,len=Math.hypot(dx,dz)||1
- const usable=l=>l?.open&&(!cells[l.i]||isStreet(cells[l.i].id))
+ const usable=l=>(l?.open||id==='cycleway'&&l?.gentle)&&(!cells[l.i]||isStreet(cells[l.i].id))
  if(!usable(start)||!usable(end))return {error:'Choisis un terrain libre ou une voie.'}
  queue.push({v:start,score:0,cost:0})
  while(queue.length){
@@ -137,19 +138,35 @@ export function traceStreet(grid,cells,start,end,id){
     path.push(i)
     if(!cells[i])patch[i]={id,h:1}
    }
-   const count=Object.keys(patch).length
-   return {count,path:path.reverse(),patch,error:count?'':'Voie déjà construite.'}
+   let added=false
+   for(let k=1;k<path.length;k++){
+    const a=path[k-1],b=path[k]
+    if(grid.lots[a].neighbors.includes(b))continue
+    if(!cells[a]?.oblique?.includes(b))added=true
+    for(const [i,j] of [[a,b],[b,a]]){
+     const cell=patch[i]??={...cells[i]}
+     cell.oblique=[...new Set([...(cell.oblique??[]),j])]
+    }
+   }
+   const count=Object.keys(patch).filter(i=>!cells[i]).length
+   return {count,path:path.reverse(),patch,error:count||added?'':'Voie déjà construite.'}
   }
-  for(const i of v.neighbors){
+  const options=v.neighbors.slice()
+  if(diagonal)for(const corner of v.corners){
+   if(corner.faces.length!==4||!corner.faces.every(i=>usable(grid.lots[i])))continue
+   const j=corner.faces.find(i=>i!==v.i&&!v.neighbors.includes(i))
+   if(j!=null&&[v.i,j].every(i=>!['bridge','quay','boulevard'].includes(cells[i]?.id)))options.push(j)
+  }
+  for(const i of options){
    const w=grid.lots[i]
    if(!usable(w)||node.prev?.v===w)continue
    const cross=Math.abs((w.col-start.col)*dz-(w.row-start.row)*dx)/len
    if(cross>Math.max(3,len*.28))continue
-   const axis=Number(v.row===w.row),key=i*2+axis
-   const next=cost+1+cross*.18+(node.prev&&node.axis!==axis?.67:0)
+   const u=w.col-v.col,r=w.row-v.row,axis=(u+1)*3+r+1,key=i*9+axis
+   const next=cost+Math.hypot(u,r)+cross*(diagonal?.42:.18)+(node.prev&&node.axis!==axis?(diagonal?.25:.67):0)
    if(next>=(best.get(key)??Infinity))continue
    best.set(key,next)
-   const rest=Math.abs(w.col-end.col)+Math.abs(w.row-end.row)
+   const rest=diagonal?Math.hypot(w.col-end.col,w.row-end.row):Math.abs(w.col-end.col)+Math.abs(w.row-end.row)
    queue.push({v:w,prev:node,cost:next,score:next+rest,rest,axis})
   }
  }

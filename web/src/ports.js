@@ -40,16 +40,23 @@ export function portOf(c){
 export const portMax=8
 export const portLevel=c=>Object.values(c.cells).reduce((n,p)=>n+(p.id==='port'?p.h:0),0)
 // A wing extends the harbour along the bank, next to a port parcel.
-export function wingAt(c,grid,lot){
- const main=portOf(c)
- if(main==null||!lot?.open||c.cells[lot.i])return null
- const water=c.field.water,r=lot.r
- const shore=dirs.map(d=>r+d).find(j=>water[j])??lot.neighbors.map(j=>grid.lots[j]).find(l=>l&&water[l.r])?.r
- if(shore==null)return null
+export function wingAt(c,grid,lot,main=portOf(c)){
+ if(main==null||!lot||c.cells[lot.i])return null
+ const water=c.field.water
+ if(!lot.open&&!water[lot.r])return null
  const near=new Set(lot.corners.flatMap(p=>p.faces??[]))
- for(const j of lot.neighbors)near.add(j)
  if(![...near].some(j=>c.cells[j]?.id==='port'))return null
- return {wing:main,shore}
+ // Keep the fairway clear, even when building out over the water.
+ const base=c.cells[main]
+ if(water[lot.r]){
+  if(lot.r===base.shore||lot.r===base.channel||!dirs.some(d=>!water[lot.r+d]))return null
+  return {wing:main,shore:lot.r}
+ }
+ for(let r=1;r<=3;r++)for(let x=-r;x<=r;x++)for(let y=-r;y<=r;y++){
+  const j=lot.r+x+N*y
+  if(water[j])return {wing:main,shore:j}
+ }
+ return null
 }
 export function approach(c,i){
  const {channel,shore}=c.cells[i],next=channels(c.field.water)
@@ -89,7 +96,8 @@ export function remaining(g,r,a){
  const limit=portCapacity(g,r)
  for(const m of [...g.transit,...g.mail])if(m.sea&&m.sent===g.day&&m.a===a&&!m.returning){
   limit.people-=m.visitors||0
-  limit.goods-=m.goods.reduce((n,v)=>n+v,0)+(m.books||0)
+  limit.goods-=(m.food||0)+m.goods.reduce((n,v)=>n+v,0)+(m.books||0)
  }
+ limit.goods=Math.max(0,limit.goods-(g.camps[a].balance?.river??0))
  return limit
 }

@@ -31,7 +31,7 @@ export function voyages(g,phase){
   // Ties up at about 2 p.m. on the arrival day, then stays at the quay.
   const raw=(g.day-m.sent+phase)/(m.due-m.sent+.6),t=Math.min(1,raw)
   const {at,bearing}=along(path,t)
-  const cargo=(m.goods??[]).reduce((n,q)=>n+q,0)
+  const cargo=(m.food||0)+(m.goods??[]).reduce((n,q)=>n+q,0)
   boats.push({type:'Feature',properties:{bearing,cargo,people:m.visitors||0,docked:raw>=1?1:0},geometry:{type:'Point',coordinates:at}})
  }
  return boats

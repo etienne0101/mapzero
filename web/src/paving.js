@@ -18,7 +18,14 @@ export function paving(camp,material,grid,desert=false,waterColor=0x458997){
  // different streets blend into each other instead of meeting on a hard seam.
  const linkPixels=new Uint8Array(256*rows*4),linkSaved=new Uint8Array(linkPixels.length)
  const links=new T.DataTexture(linkPixels,256,rows)
- const kindOf=(cells,j)=>{const q=cells[j];return q?.porch!=null?2:roads.indexOf(q?.id)+1}
+ const kindOf=(cells,j)=>{const q=cells[j]
+  if(q?.id==='bridge'&&q.point){
+   const lot=grid.lots[j]
+   if(Math.hypot(q.point.x-lot.x,q.point.z-lot.z)>.001)return 0
+   const approach=q.prior?.id??lot.neighbors.map(n=>cells[n]?.id).find(id=>roads.includes(id))
+   return approach==='cycleway'?7:approach==='path'?1:approach==='pedestrian'?2:3
+  }
+  return q?.porch!=null?2:q?.id==='cycleway'?7:roads.indexOf(q?.id)+1}
  const counts=new Uint8Array(rows*256)
  const volume=new T.DataTexture(counts,256,rows,T.RedFormat)
  volume.needsUpdate=true
@@ -47,16 +54,31 @@ export function paving(camp,material,grid,desert=false,waterColor=0x458997){
     for(const j of v.faces)affected.add(j)
    }
   }
-  if(patch)for(const i of [...affected])for(const j of grid.lots[i]?.neighbors??[])if(j!=null&&j>=0)affected.add(j)
+  if(patch)for(const i of [...affected])for(const j of grid.lots[i]?.corners.flatMap(v=>v.faces)??[])if(j!=null&&j>=0)affected.add(j)
   const update=patch?affected:grid.lots.keys()
   for(const i of update){
-   const lot=grid.lots[i],p=cells[i],k=4*i,type=p?.porch!=null?2:roads.indexOf(p?.id)+1
+   const lot=grid.lots[i],p=cells[i],k=4*i,type=kindOf(cells,i)
    const bends=lot.corners.reduce((m,v,j)=>m+(junctions.has(v)?1<<j:0),0)
    pixels[k]=type||(!p&&lot.open&&bends?6:0)
    pixels[k+1]=p?.porch!=null?(p.porch?10:5):type?streetMask(grid,cells,i)+(square(grid,cells,i)?128:0):0
    pixels[k+2]=(p?.edges||0)+16*bends
-   pixels[k+3]=Number(lot.open)+(patch&&(patch[i]||pixels[k]!==saved[k])?4:0)
    for(let a=0;a<4;a++){const j=lot.neighbors[a];linkPixels[k+a]=j!=null&&j>=0?kindOf(cells,j):0}
+   if(p?.id==='bridge'&&type)pixels[k+1]=lot.neighbors.reduce((mask,n,j)=>mask|(kindOf(cells,n)&&cells[n].id!=='bridge'?1<<j:0),0)
+   // Oblique arms meet at the shared corner. Fill both flanks too.
+   if(p?.oblique){
+    pixels[k+2]=lot.corners.reduce((bits,v,j)=>bits+(p.oblique.some(n=>v.faces.includes(n)&&cells[n]?.oblique?.includes(i))?1<<j:0),0)
+    pixels[k+1]=lot.neighbors.reduce((bits,n,j)=>bits+(kindOf(cells,n)||['quay','bridge'].includes(cells[n]?.id)?1<<j:0),0)
+   }
+   if((!p||!type&&p.zone==null&&!p.edges)&&!bends)lot.corners.forEach((v,j)=>{
+    const a=lot.neighbors[(j+2)%4],b=lot.neighbors[(j+3)%4]
+    if(cells[a]?.oblique?.includes(b)&&cells[b]?.oblique?.includes(a)){
+     pixels[k]=8
+     pixels[k+2]|=1<<j
+     linkPixels[k+j]=Math.max(kindOf(cells,a),kindOf(cells,b))
+    }
+   })
+   pixels[k+3]=Number(lot.open)+(patch&&(patch[i]||pixels[k]!==saved[k])?4:0)
+
   }
   if(!patch){saved.set(pixels);linkSaved.set(linkPixels)}
   links.needsUpdate=true
@@ -69,9 +91,28 @@ export function paving(camp,material,grid,desert=false,waterColor=0x458997){
   showing=texture.needsUpdate=true
  }
  function clear(){
-  if(showing){pixels.set(saved);texture.needsUpdate=true;showing=false}
+  if(showing){pixels.set(saved);linkPixels.set(linkSaved);links.needsUpdate=texture.needsUpdate=true;showing=false}
+ }
+ const lamps=new Uint8Array(rows*256*2)
+ const pools=new T.DataTexture(lamps,256,rows,T.RGFormat)
+ pools.needsUpdate=true
+ const paint={snow:{value:0},night:{value:0},
+  resetLights(){lamps.fill(0);pools.needsUpdate=true},
+  lamp(i,x,z){lamps[2*i]=Math.round(128+240*x);lamps[2*i+1]=Math.round(128+240*z)}
  }
  material.onBeforeCompile=shader=>{
+  shader.uniforms.snow=paint.snow
+  shader.uniforms.night=paint.night
+  shader.uniforms.pools={value:pools}
+  shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+    if(night>.5 && kind>0){
+     vec2 source=texelFetch(pools,ivec2(cellId%256,cellId/256),0).rg;
+     if(source.x>0.){
+      vec2 delta=p-(source*255.-128.)/240.;
+      float glow=(1.-smoothstep(.01,.54,length(delta)))*(1.-smoothstep(.39,.5,edge));
+      totalEmissiveRadiance+=vec3(.3,.138,.031)*glow*glow;
+     }
+    }`)
   shader.uniforms.shore={value:shore};shader.uniforms.seaColor={value:new T.Color(waterColor)}
   shader.uniforms.volume={value:volume}
   shader.uniforms.lots={value:texture};shader.uniforms.links={value:links};shader.uniforms.hoverLots={value:hover};shader.uniforms.hoverColor={value:tint};shader.uniforms.cursor={value:cursor}
@@ -81,6 +122,8 @@ export function paving(camp,material,grid,desert=false,waterColor=0x458997){
    varying float plot; varying vec2 parcel;
    varying vec3 worldPoint;
    
+   uniform float snow,night;
+   uniform sampler2D pools;
    uniform vec3 seaColor;
    uniform sampler2D shore;
    uniform sampler2D lots;
@@ -104,9 +147,19 @@ export function paving(camp,material,grid,desert=false,waterColor=0x458997){
    }
    // Kinds 1–4: dirt path, pedestrian street, Roman road, tree-lined avenue.
    float roadWidth(int kind){return kind<=2?.25:.48;}
-   vec3 road(int kind,vec2 p,float d,float nearView,float grain){
+   vec3 road(int kind,vec2 p,float d,float nearView,float grain,float course){
     vec3 col;
-    if(kind==1){
+    if(kind==7){
+     vec3 walk=pavement(p,vec2(6.,6.),vec3(.46,.43,.39),nearView);
+     // Distance along the closest arm, in slabs. Four per straight
+     // and six per diagonal, including the two flanks of a crossing.
+     float joint=1.-smoothstep(.012,.049,abs(fract(course+.5)-.5));
+     float shade=hashLot(vec2(floor(course+.5),0.));
+     vec3 slabs=vec3(.63,.435,.394)*(1.+nearView*((shade-.5)*.067-.16*joint));
+     slabs=mix(slabs,vec3(.98,.832,.773),.77*nearView*(1.-smoothstep(.007,.017,d)));
+     col=mix(slabs,walk,smoothstep(.25,.27,d));
+     col*=1.-.14*(1.-smoothstep(.002,.014,abs(d-.26)));
+    }else if(kind==1){
      d+=grain*.022+.009*sin(p.x*23.+p.y*17.);
      col=vec3(.49,.304,.148)*(1.+grain*.24);
      col*=.89+.17*smoothstep(.012,.036,abs(d-.129));
@@ -118,8 +171,12 @@ export function paving(camp,material,grid,desert=false,waterColor=0x458997){
      if(d>.197)col=pavement(p,vec2(9.),vec3(.6,.56,.49),nearView);
     }else if(kind==3){
      col=pavement(p,vec2(6.,9.),vec3(.39,.35,.29),nearView);
-     if(d>.35)col=pavement(p,vec2(8.),vec3(.68,.58,.425),nearView);
-     if(abs(d-.35)<.015||abs(d-.45)<.012)col*=.56;
+     if(d>.329){
+      vec3 walk=pavement(p,vec2(8.),vec3(.66,.56,.415),nearView);
+      col=mix(col,walk,smoothstep(.339,.361,d));
+      col*=.69+.31*smoothstep(.004,.018,abs(d-.344));
+      col=mix(col,vec3(.78,.69,.53),1.-smoothstep(.004,.013,abs(d-.368)));
+     }
     }else{
      col=pavement(p,vec2(11.,16.),vec3(.63,.48,.282),nearView*.46);
      if(d>.296)col=vec3(.205,.294,.08);
@@ -164,23 +221,42 @@ export function paving(camp,material,grid,desert=false,waterColor=0x458997){
      float d=arm(p,dataLot.y);
      float w=kind<=2?.25:.48;
      vec3 col;
-     if((dataLot.y&128)!=0){
+     if(kind==8){
+      d=2.; col=vec3(0.);
+      ivec4 flank=ivec4(texelFetch(links,ivec2(cellId%256,cellId/256),0)*255.+.5);
+      for(int j=0;j<4;j++){
+       vec2 dir=vec2(j==1||j==2?1.:-1.,j>=2?1.:-1.);
+       float gap=(1.-dot(dir,p))*.707107;
+       if((dataLot.z&(1<<j))!=0&&gap<d){
+        d=gap; w=roadWidth(flank[j]); col=road(flank[j],p,d,nearView,grain,3.*abs(p.x*dir.y-p.y*dir.x));
+       }
+      }
+     }else if((dataLot.y&128)!=0){
       d=0.;
       if(kind==2)col=pavement(mat2(.707,.707,-.707,.707)*parcel,vec2(10.,20.),vec3(.5,.457,.392),nearView);
       else if(kind==3)col=pavement(parcel,vec2(6.,9.),vec3(.39,.35,.29),nearView);
       else col=pavement(parcel,vec2(11.,16.),vec3(.63,.48,.282),nearView*.55);
-     }else if(kind<=4){
-      col=road(kind,p,d,nearView,grain);
+     }else if(kind<=4||kind==7){
+      float course=4.*sqrt(max(0.,dot(p,p)-d*d));
+      if((dataLot.z&15)!=0){
+       float diag=2.;
+       for(int j=0;j<4;j++)if((dataLot.z&(1<<j))!=0){
+        vec2 dir=vec2(j==1||j==2?1.:-1.,j>=2?1.:-1.);
+        diag=min(diag,length(p-dir*max(0.,dot(p,dir)*.5)));
+       }
+       if(diag<=d){d=diag;course=4.242641*sqrt(max(0.,dot(p,p)-d*d));}
+      }
+      col=road(kind,p,d,nearView,grain,course);
       // Along an arm that runs into another kind of street, ease width and
       // paving halfway towards it: both lots meet on the same blend.
       ivec4 next=ivec4(texelFetch(links,ivec2(cellId%256,cellId/256),0)*255.+.5);
       vec4 along=vec4(p.x,p.y,-p.x,-p.y);
       for(int a=0;a<4;a++){
        int n=next[a];
-       if((dataLot.y&(1<<a))==0||n<1||n>4||n==kind)continue;
+       if((dataLot.y&(1<<a))==0||n<1||(n>4&&n!=7)||n==kind)continue;
        float t=.5*smoothstep(.04,.5,along[a]);
        if(t<=0.)continue;
-       col=mix(col,road(n,p,d,nearView,grain),t);
+       col=mix(col,road(n,p,d,nearView,grain,course),t);
        w=mix(w,roadWidth(n),t);
       }
      }else{
@@ -197,11 +273,25 @@ export function paving(camp,material,grid,desert=false,waterColor=0x458997){
       if((dataLot.z&128)!=0)bend=min(bend,length(p-vec2(-.5,.5)));
       lane=min(lane,bend);
       if(kind==6){d=lane;w=.97;}else d=0.;
-      if(arm(p,dataLot.y)<.3&&lane>.53&&kind==5)lane=min(lane,.55+arm(p,dataLot.y)*.59);
+
       col=pavement(parcel,vec2(9.,14.),vec3(.32,.286,.237),nearView);
       if(lane<.157)col=vec3(.24,.334,.098);
       if(lane>.728)col=pavement(parcel,vec2(6.),vec3(.665,.522,.359),nearView);
       if(abs(lane-.16)<.028||abs(lane-.723)<.023)col=vec3(.775,.676,.475);
+      // Only open the outer sidewalk at a real junction. Match the
+      // incoming pavement at the seam and taper it into the carriageway.
+      if(kind==5){
+       ivec4 next=ivec4(texelFetch(links,ivec2(cellId%256,cellId/256),0)*255.+.5);
+       bool horizontal=abs(p.x)>abs(p.y);
+       int inlet=next[horizontal?(p.x>0.?0:2):(p.y>0.?1:3)];
+       float along=max(abs(p.x),abs(p.y));
+       if(inlet>0&&inlet!=5&&along>.14){
+        float edge=min(abs(p.y),abs(p.x));
+        float t=smoothstep(.14,.5,along);
+        float mouth=roadWidth(inlet)+.13*(1.-t);
+        col=mix(col,road(inlet,p,edge,nearView,grain,along*4.),t*(1.-smoothstep(mouth-.012,mouth+.012,edge)));
+       }
+      }
 
      }
      float load=texelFetch(volume,ivec2(cellId%256,cellId/256),0).r;
@@ -210,6 +300,10 @@ export function paving(camp,material,grid,desert=false,waterColor=0x458997){
       col=mix(col,mix(ramp,vec3(.90,.065,.024),smoothstep(.62,1.,load)),.8);
      }
      diffuseColor.rgb=mix(diffuseColor.rgb,col*(1.+grain*.088*nearView),1.-smoothstep(w-.012,w+.012,d));
+    }
+    if(snow>0. && wet<.45){
+     float drift=.79+.11*sin(worldPoint.x*2.+worldPoint.z)+.1*grain;
+     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.84,.91,.99),snow*drift*(kind==0||kind==8?1.:.56));
     }
     if(dataLot.w>=4)diffuseColor.rgb=mix(naturalGround,mix(diffuseColor.rgb,hoverColor,.18),.73);
     else if(dataLot.w>=2)diffuseColor.rgb=mix(diffuseColor.rgb,hoverColor,.39+.33*smoothstep(.455,.5,edge));
@@ -224,7 +318,7 @@ export function paving(camp,material,grid,desert=false,waterColor=0x458997){
       diffuseColor.rgb=mix(diffuseColor.rgb,hoverColor,.38+.52*smoothstep(.46,.49,edge));
   `)
  }
- return {texture,hover,tint,cursor,repaint,clear,mark,density,dispose(){shore.dispose();texture.dispose();volume.dispose()}}
+ return Object.assign(paint,{texture,hover,tint,cursor,repaint,clear,mark,density,dispose(){pools.dispose();shore.dispose();texture.dispose();volume.dispose();links.dispose()}})
 }
 
 // Two RGBA texels describe the four shared corners of each plot.
@@ -235,6 +329,7 @@ export function warpInstances(mat,depth,grid,ghost,lots){
  for(const l of grid.lots)l.corners.forEach((v,j)=>{
   corners[8*l.i+2*j]=v.x;corners[8*l.i+2*j+1]=v.z
  })
+ const warp={dark:{value:0},snow:{value:0}}
  const masonry=mat.clone(),glazing=mat.clone()
  let sheet
  const delta=new T.DataTexture(corners,512,rows,T.RGBAFormat,T.FloatType)
@@ -259,9 +354,34 @@ export function warpInstances(mat,depth,grid,ghost,lots){
     transformed+=inverse(mat3(instanceMatrix))*vec3(shift.x,0.,shift.y);
    }
   `)
+  if(m===mat||m===masonry){
+   shader.uniforms.snow=warp.snow
+   shader.fragmentShader='uniform float snow;\n'+shader.fragmentShader.replace('#include <normal_fragment_begin>',`#include <normal_fragment_begin>
+    float exposureY=transformDirectionByInverseViewMatrix(normal,viewMatrix).y;
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.88,.94,1.),snow*smoothstep(.06,.38,exposureY));
+   `)
+  }
+  if(m===mat||m===glazing){
+   shader.uniforms.night=warp.dark
+   shader.fragmentShader='uniform float night;\n'+shader.fragmentShader
+  }
+  if(m===mat){
+   shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+    if(night>.5 && diffuseColor.r>.995 && abs(diffuseColor.g-.715)<.012 && abs(diffuseColor.b-.25)<.025)
+     totalEmissiveRadiance+=vec3(1.,.59,.17);
+   `)
+  }
   if(m===glazing){
-   shader.vertexShader='varying vec2 sash; varying float finish;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n sash=uv; finish=length(instanceMatrix[2].xyz);')
-   shader.fragmentShader='varying vec2 sash; varying float finish;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+   shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+    if(night>.5 && finish<.5){
+     vec2 pane=abs(sash-.5);
+     float light=(1.-smoothstep(.36,.41,pane.x))*(1.-smoothstep(.39,.43,pane.y));
+     light*=.29+.71*smoothstep(.013,.035,pane.x)*smoothstep(.01,.026,abs(pane.y-.14));
+     totalEmissiveRadiance+=vec3(1.,.44+.19*warmth,.135)*light*(.54+.4*sash.y)*(.16+.84*smoothstep(.1,.39,warmth));
+    }
+   `)
+   shader.vertexShader='varying vec2 sash; varying float finish,warmth;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n sash=uv; warmth=fract(dot(instanceMatrix[3].xyz,vec3(7.31,3.17,11.13))+lotIndex*.618); finish=length(instanceMatrix[2].xyz);')
+   shader.fragmentShader='varying vec2 sash; varying float finish,warmth;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
     vec2 fw=max(fwidth(sash),vec2(.001));
     if(finish>.5){
      vec2 scale=vec2(finish>3.5?4.:7.,finish<1.5?5.:7.);
@@ -272,7 +392,7 @@ export function warpInstances(mat,depth,grid,ghost,lots){
      vec2 grout=smoothstep(vec2(.462)-pixel*.5,vec2(.5)+pixel*.5,edge);
      float seam=max(grout.y,finish>2.5?grout.x:0.);
      float fleck=fract(dot(floor(row),vec2(finish>2.5?.71:0.,.347)));
-     diffuseColor.rgb*=1.+(1.-smoothstep(.12,.56,pixel.y))*(.078*(fleck-.5)-.32*seam);
+     diffuseColor.rgb*=1.+(1.-smoothstep(.12,.56,pixel.y))*(abs(finish-floor(finish+.5))>.2?.32:1.)*(.078*(fleck-.5)-.32*seam);
     }else{
     vec2 q=abs(sash-.5);
     float rim=max(smoothstep(.39-fw.x*.5,.39+fw.x*.5,q.x),smoothstep(.422-fw.y*.5,.422+fw.y*.5,q.y));
@@ -296,10 +416,12 @@ export function warpInstances(mat,depth,grid,ghost,lots){
     float tile=-lotIndex-50000.;
     vec2 side=abs(normal.x)>.8?position.zy:position.xy;
     vec2 local=normal.y>.8?position.xz:side;
-    ashlar=vec3((vec2(mod(tile,4.),2.-floor(tile*.25))+.5+local*.91)/vec2(4.,3.),2.);
+    ashlar=vec3((vec2(mod(tile,4.),2.-floor(tile*.25))+.5+local*.91)/vec2(4.,3.),tile==1.?3.:2.);
    }else if(lotIndex == -1.375){
     vec3 pt=(instanceMatrix*vec4(position,1.)).xyz;
-    ashlar=vec3(pt.x+pt.z,pt.y,-1.);
+    // Follow the ridge in local coordinates, even for rotated façades.
+    float along=abs(normal.z)>.75?position.x*length(instanceMatrix[0].xyz):position.z*length(instanceMatrix[2].xyz);
+    ashlar=vec3(along,pt.y,-1.);
    }else if(lotIndex == -1.25){
     vec3 local=position*vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));
     ashlar=vec3(abs(normal.y)>.8?local.xz:(abs(normal.x)>.8?local.zy:local.xy),1.);
@@ -312,10 +434,13 @@ export function warpInstances(mat,depth,grid,ghost,lots){
     slates.x+=floor(slates.y)*.5;
     vec2 joint=abs(fract(slates)-.5);
     float lip=smoothstep(.38-.5*pixel,.49+.5*pixel,joint.y);
+    float variation=fract(dot(floor(slates),vec2(.437,.817)));
+    diffuseColor.rgb*=1.+fade*.12*(variation-.5);
     diffuseColor.rgb*=1.+fade*(.17*fract(slates.y)-.24*lip-.11*smoothstep(.39,.5,joint.x));
    }else if(ashlar.z>1.5){
     vec2 px=fwidth(ashlar.xy)*vec2(512.,384.);
     vec3 panel=texture2D(ornament,ashlar.xy).rgb;
+    if(ashlar.z>2.5 && length(ashlar.xy*vec2(4.,3.)-vec2(1.5,2.5))>.451)discard;
     diffuseColor.rgb=mix(panel,diffuseColor.rgb,smoothstep(9.,31.,max(px.x,px.y)));
    }else if(ashlar.z>.5){
     vec2 stoneUV=ashlar.xy*vec2(6.,13.);
@@ -330,5 +455,9 @@ export function warpInstances(mat,depth,grid,ghost,lots){
  }
  masonry.customProgramCacheKey=()=>'monument'
  glazing.customProgramCacheKey=()=>'sash'
- return {masonry,glazing,dispose(){delta.dispose();glazing.dispose();sheet?.dispose();masonry.dispose()}}
+ function reshape(l){
+  l.corners.forEach((v,j)=>{corners[8*l.i+2*j]=v.x;corners[8*l.i+2*j+1]=v.z})
+  delta.needsUpdate=true
+ }
+ return Object.assign(warp,{masonry,glazing,reshape,dispose(){delta.dispose();glazing.dispose();sheet?.dispose();masonry.dispose()}})
 }

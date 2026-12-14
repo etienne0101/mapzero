@@ -169,7 +169,7 @@ export function batches(shapes,material,depth,grid){
    mesh.boundingSphere=new T.Box3(new T.Vector3(box[0],box[1],box[2]),new T.Vector3(box[3],box[4],box[5])).getBoundingSphere(new T.Sphere())
    mesh.userData.detail=detail;mesh.userData.key=key;mesh.userData.parts=parts
    mesh.customDepthMaterial=depth
-   mesh.receiveShadow=!ghost;mesh.castShadow=!ghost&&detail!=='fine'&&shape!==15
+   mesh.receiveShadow=!ghost;mesh.castShadow=!ghost&&!detail&&shape!==15
    if(ghost)mesh.renderOrder=5
    parent.add(mesh)
   }

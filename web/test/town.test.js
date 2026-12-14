@@ -151,3 +151,40 @@ test('une façade mixte peut être percée sans démolir une annexe basse à l�
  assert.equal(c.cells[lot(0)].porch,1)
  assert.deepEqual(c.cells[lot(0,-1)],{id:'home',h:1})
 })
+
+test('la gomme ne perce pas une université fermée, même avec un porche ailleurs',()=>{
+ const c=camp()
+ for(let x=-2;x<=2;x++)for(let z=-2;z<=2;z++)
+  if(Math.max(Math.abs(x),Math.abs(z))===2)c.cells[lot(x,z)]={id:'college',h:2}
+ const i=lot(0,2)
+ assert.equal(passage(grid,c.cells,i),undefined)
+ c.cells[lot(0,-2)].porch=1
+ assert.equal(passage(grid,c.cells,i),undefined)
+ build(initial(),c,i,'remove',false,grid)
+ assert.deepEqual(c.cells[i],{id:'college',h:1})
+})
+
+test('sur une pente, le mur descend sous le terrain et les portes suivent le sol',()=>{
+ for(const id of ['college','home']){
+  const c=camp(),height=grid.lots.map(()=>0),parts=[],bases=new Map()
+  for(let x=-3;x<=3;x++){
+   c.cells[lot(x)]={id,h:2}
+   height[lot(x)]=-x*.22
+  }
+  let active
+  const put=(...p)=>parts.push([active,...p])
+  const geo=architecture(c,height,put,(...p)=>put(0,...p),grid,i=>active=i,null,null,bases)
+  const down=parts.filter(([i])=>i===lot(3))
+  const walls=down.filter(([,s,,,,w,,d])=>s===0&&w===1&&d===1)
+  assert.equal(walls[0][8],walls[1][8])
+  assert.ok(walls[0][3]<height[lot(3)])
+  assert.ok(down.some(p=>p[8]===0x593325&&p[3]===height[lot(3)]))
+  assert.ok(parts.every(p=>p.slice(1,9).every(Number.isFinite)&&p[5]>0&&p[6]>0&&p[7]>0))
+  if(id==='college'){
+   const steps=parts.filter(p=>p[0]===lot(0)&&p[1]===0&&p[5]>=.91&&p[7]>=.22&&p[7]<.33&&p[3]<0)
+   assert.equal(steps.length,3)
+   assert.ok(steps.every(p=>p[3]+p[6]>0))
+  }
+  geo?.dispose()
+ }
+})

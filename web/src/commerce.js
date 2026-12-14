@@ -14,7 +14,8 @@ export const shops={
 }
 export const isShop=id=>Object.hasOwn(shops,id)
 export const isResidence=id=>id==='home'||id==='manor'||id==='castle'
-export const usableFloors=c=>c.h-(c.homes??0)-Number(c.porch!=null)
+export const clearance=c=>c.porch==null?0:c.gap??1
+export const usableFloors=c=>c.h-(c.homes??0)-clearance(c)
 export const residences=c=>isResidence(c.id)?usableFloors(c):c.homes??0
 export const hallName=n=>n>=9?'Grandes halles':n>=4?'Halles couvertes':n>=2?'Halles de quartier':'Halle'
 

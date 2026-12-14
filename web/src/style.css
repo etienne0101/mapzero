@@ -359,3 +359,122 @@ dialog.stats p.ok{color:#9fd3a9;font-size:13px}
 .inside #admin:before{color:#5c5240}
 .inside .sheet select,.inside .sheet button:not(.gold){background:#fff;color:var(--ink);border-color:#3a2a0f24}
 .inside #message:not(:empty){background:#fffaf0;color:var(--ink);border-color:var(--rim)}
+
+/* Translucent edge light. Sample only the two bands behind the controls. */
+.inside{--panel:linear-gradient(155deg,#fffef7e8,#fbf8efcd);--rim:#ffffffab;--ink:#30352f;--muted:#635f52;--inset:inset 0 1px #fffc,0 3px 13px #42321e17}
+.inside #village:before,.inside #village:after{content:"";position:absolute;left:0;right:0;pointer-events:none;height:min(20vh,162px);background:linear-gradient(#fffef8a1,#fffdf426);mask-image:linear-gradient(#000,transparent)}
+.inside #village:before{top:0}
+.inside #village:after{bottom:0;transform:rotate(180deg)}
+.inside .movement,.inside .estimate{z-index:1}
+.inside .palette .items button,.inside .movement button{background:#ffffff57;border-color:#655f5019}
+.inside .palette .items button:disabled{background:#f4f2e969;color:#736e63}
+.inside .palette .items button:hover:enabled,.inside .movement button:hover{background:#fffdf5ca}
+.inside .palette .items button.gold:hover:enabled{background:#ffda84}
+.inside #dock .hint{background:#fffcf1cd;box-shadow:0 2px 9px #3b311413}
+.inside .movement .density[aria-pressed=true]{background:#ccdfb9}
+.inside #dock .quay{background:linear-gradient(125deg,#57a49d 38%,#e4cb95 39% 55%,#9fb273 56%);border-radius:4px}
+
+/* Compact camp HUD. Keep the centre of the field entirely clickable. */
+.inside{--gutter:10px;--pine:#173e38;--panel:linear-gradient(166deg,#fffdf3eb,#f6efddd9);--rim:#fff8dfad;--inset:inset 0 1px #fff9,0 2px 7px #182a222b}
+.inside #village:before,.inside #village:after{height:min(13vh,110px);opacity:.68}
+.inside aside{width:175px;z-index:3}
+.inside .campbar{height:39px;border-radius:8px;padding:2px 5px;gap:4px}
+.inside .identity{padding-left:7px}
+.inside .identity b{font-size:15px;line-height:1.06}
+.inside .identity small{font-size:10px}
+.inside button.tool,.inside #tools button.tool{width:29px;height:29px}
+.inside .camp-actions{display:flex!important;width:max-content;margin-top:4px;padding:2px;gap:1px;border-radius:8px}
+.inside .camp-actions button.tool{padding:0;width:32px;height:27px}
+.inside .camp-actions svg{display:block!important;width:16px;color:var(--pine)!important}
+.inside #stock{height:35px;gap:0;padding:0 5px;border-radius:20px;pointer-events:auto}
+.inside #stock div,.inside #stock .food{display:flex;align-items:center;gap:4px;padding:0 9px;height:21px;border-right:1px solid #79582928;font-variant-numeric:tabular-nums}
+.inside #stock div span{display:none}
+.inside #stock b{font-size:13px}
+.inside #stock svg{width:18px;height:18px}
+.inside #stock .food{background:none;border:none;font-size:13px;color:#324d31}
+.inside #stock .food:hover{background:#e3d3a688}
+.food i{font:700 11px/15px Georgia;width:15px;color:white;background:#ac4c2e;border-radius:50%}
+.inside #admin{height:35px;width:31px}
+.inside #tools{right:calc(var(--gutter) + 35px)}
+.inside #tools .sun{height:35px;gap:6px;padding:2px 3px 2px 9px}
+.sun b{font-size:15px}
+.inside #tools .sun button{width:29px;height:28px;justify-content:center;padding:0;border-radius:7px}
+.inside #tools .sun button svg{display:block}
+.inside .movement{right:var(--gutter);top:49px;border-radius:8px;padding:2px;max-width:180px}
+.inside .movement button{font-size:11px;padding:4px 7px}
+.inside .movement small{display:none}
+.inside .movement:is(:hover,:focus-within) small{display:block;margin:3px 4px}
+.inside .movement .exits:empty{display:none}
+.inside .movement .exits{max-height:51px}
+.inside .camera{padding:2px;gap:1px;right:8px}
+.inside .camera svg{width:16px}
+.inside #dock{gap:3px;bottom:7px}
+.inside .belt{padding:3px 5px;background:linear-gradient(#224f45f5,#132f2bf5);border:1px solid #ebcb8d99;border-radius:12px;box-shadow:0 3px 10px #1c231d35}
+.inside .belt button,.inside .belt kbd,.inside .belt .tool{color:#fff5d9}
+.inside .belt .switch button{height:30px;padding:3px 9px;font-size:12px}
+.inside .belt button:hover{background:#fff2;color:white}
+.inside .belt .switch button.chosen,.inside .belt .tool.chosen{color:#3f301b;background:linear-gradient(#ffe5a2,#e6b869);box-shadow:inset 0 1px #fff6}
+.inside .belt .chosen kbd{color:#70522b}
+.inside .palette{max-width:min(875px,calc(100vw - 18px));padding:2px;border-radius:9px}
+.inside .palette .items button{padding:4px 9px;min-width:77px;font-size:12px}
+.inside .palette .items button small{font-size:10px;margin-top:2px}
+.inside .palette .items .pave{width:21px;height:26px}
+.inside #dock .hint{font-size:11px;padding:3px 8px}
+.inside .estimate:not(:empty){bottom:126px;font-size:12px;padding:6px 11px}
+.inside #message:not(:empty){top:53px;font-size:12px;padding:6px 10px}
+@media(min-width:1020px){
+ .inside .camp-actions{position:absolute;top:0;left:calc(100% + 4px);height:39px;margin:0;padding:3px}
+ .inside .movement{top:var(--gutter);right:calc(var(--gutter) + 153px);height:35px}
+ .inside .movement>div:first-child{height:29px}
+ .inside .movement .exits:not(:empty),.inside .movement .legend:not([hidden]){position:absolute;top:38px;right:0;background:var(--panel);border-radius:7px;width:max-content;padding:3px}
+ .inside .movement .legend:not([hidden])+.exits{top:69px}
+ .inside .movement:is(:hover,:focus-within) small{display:none}
+}
+@media(max-width:1090px){.inside #stock div,.inside #stock .food{padding:0 6px}.inside #stock small{display:none}}
+@media(max-width:760px){
+ .inside #stock{height:27px}
+ .inside #stock div,.inside #stock .food{padding:0 4px;gap:2px}
+ .inside #stock b{font-size:11px}.inside #stock svg{width:14px}
+ .inside .movement{top:80px}
+ .inside aside{width:148px}.inside .identity b{font-size:13px}
+ .inside .belt .switch button{font-size:10px;height:38px;padding:2px 5px}
+ .inside #dock{bottom:15px}.inside #message:not(:empty){top:117px}
+}
+
+.pave.cycleway{background:repeating-linear-gradient(#d6aFA6 0 7px,#c39c94 7px 8px);border-inline:5px solid #bcb7ab}
+.inside .movement{max-width:none}
+.weather{position:relative;font-size:11px}
+.weather summary{cursor:pointer;list-style:none;padding:5px 7px;background:#ffffff87;border-radius:6px}
+.weather summary::-webkit-details-marker{display:none}
+.weather[open] summary{background:#ccdfb9}
+.weather section{position:absolute;right:0;top:34px;background:#fff9e9;color:#3f3524;padding:12px;border:1px solid #b8ab8e;border-radius:9px;box-shadow:0 5px 18px #21190733;display:grid;gap:10px;width:192px;font-size:13px;z-index:4}
+.weather label{display:flex;justify-content:space-between;align-items:center}
+.weather input,.weather select{accent-color:#236858;max-width:95px;color:inherit}
+.weather select{background:white;border-radius:5px;padding:3px}
+.weather button:disabled{opacity:.48}
+@media(max-width:760px){.inside .movement{max-width:210px}.weather summary{padding-inline:3px}}
+
+/* Keep the day control on its own row. */
+.inside .movement{top:54px;right:calc(var(--gutter) + 46px);width:max-content;max-width:none;height:auto}
+.inside .movement .destinations summary,.camp-list summary{cursor:pointer;padding:6px;font-size:12px}
+.inside .movement .destinations .exits:not(:empty){position:absolute;right:0;top:100%;width:190px;max-height:35vh;background:var(--panel);padding:6px;border-radius:9px;display:grid}
+.inside .movement .weather section{width:min(265px,82vw);z-index:4}
+.weather .solar{display:grid;gap:7px;grid-template-columns:1fr}
+.weather .solar input{appearance:none;width:100%;max-width:none;height:10px;border-radius:10px;margin:5px 0;background:linear-gradient(90deg,#192642,#fba98e,#ffe990,#ee8052,#192642);accent-color:#90512c}
+.hours{display:flex;justify-content:space-between}
+.inside .movement .hours button{font-size:10px;padding:4px 2px}
+.settings details,.camp-list{margin:9px 0;border:1px solid #94866a55;border-radius:12px;background:#9887600a}
+.settings details[open]{padding:0 14px 14px;overflow:auto}
+.settings summary,.camp-list summary{padding:16px;cursor:pointer;font-weight:600}
+.settings details[open]>summary{padding-inline:0}
+.settings summary:hover,.camp-list summary:hover{background:#c6a05d1c}
+.settings input[type=search]{width:100%;padding:10px;margin:0 0 12px}
+@media(max-width:760px){
+ .inside .movement{top:83px;right:var(--gutter)}
+ .inside .movement button{padding-inline:4px}
+}
+.pave.woodDeck{background:repeating-linear-gradient(#bd895c 0 4px,#905d36 4px 5px)}
+.pave.flowerDeck{background:radial-gradient(circle,#ffd083 22%,#699352 24%);background-size:9px 9px}
+.inside .hint .mode[aria-pressed=true]{background:#245749;color:#fff9e9}
+.pave.woodDeck{background:repeating-linear-gradient(145deg,#b6a58f 0 2px,#887867 2px 3px)}
+.save-tools{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:8px 0 22px}.save-tools select{width:auto}

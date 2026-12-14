@@ -1,6 +1,6 @@
 // Finite implementation of the construction described in the Sylves tutorial.
 // Doubled axial coordinates identify triangle midpoints across chunk seams.
-import {C,M,N,X,Y} from './land.js'
+import {C,M,N,X,Y,territory} from './land.js'
 import {centres} from './parcels.js'
 
 const side=2.29, root=Math.sqrt(3)/2, radius=4
@@ -184,13 +184,21 @@ function assemble(camp,faces,hubs,twist){
   }
  }
  const lookup=new Map(),edges=[],lots=[],rows=[]
- const blocked=new Set(site.bridges.flat())
+ const blocked=new Set(site.bridges.flat()),inside=territory(site)
  for(const f of faces){
   // Local basis per quad. No assumption of a global east/west row.
   let k=0
   for(let j=1;j<4;j++)if(order?order[f[j].id]<order[f[k].id]:f[j].x+f[j].z<f[k].x+f[k].z)k=j
   const corners=f.slice(k).concat(f.slice(0,k)),[x,z]=mean(f),i=lots.length,r=raster(x,z)
   const lot={i,x,z,r,corners,neighbors:[-1,-1,-1,-1],edges:[],open:!!site.mask[r]&&!field.water[r]&&!blocked.has(r)}
+  // Only soften isolated notches inside the claim. Never open water,
+  // a reserved bridge or the outer perimeter to construction.
+  if(!lot.open&&inside[r]&&!blocked.has(r)&&!field.water[r]){
+   const adjacent=[r-1,r+1,r-N,r+N]
+   const h=field.h[r]
+   lot.gentle=adjacent.filter(j=>site.mask[j]&&!field.water[j]).length>=2&&
+    adjacent.every(j=>!field.water[j]&&Math.abs(field.h[j]-h)<=3.25)
+  }
   if(f[0].col!=null){
    lot.col=f[0].col;lot.row=f[0].row;lot.rotation=k
    const row=rows[lot.row]??=[]
@@ -220,7 +228,53 @@ function assemble(camp,faces,hubs,twist){
   return id
  }
  const grid={lots,edges,lotAt:(col,row)=>rows[row]?.[col],hubs:hubs.map(i=>nearest(X(i),Y(i),l=>l.open)),nearest,at:(i,x=0,z=0)=>bilinear(lots[i].corners,x,z)}
+ if(twist>.2){
+  const byId=[]
+  for(const v of vertices)byId[v.id]=v
+  let applied={}
+  grid.reshape=offsets=>{
+   offsets??={}
+   const dirty=new Set()
+   for(const id of new Set([...Object.keys(applied),...Object.keys(offsets)])){
+    const p=byId[id]
+    if(!p)continue
+    p.base??={x:p.x,z:p.z}
+    const [dx,dz]=offsets[id]??[0,0]
+    const x=p.base.x+dx,z=p.base.z+dz
+    if(p.x===x&&p.z===z)continue
+    p.x=x;p.z=z
+    for(const i of p.faces)dirty.add(i)
+   }
+   applied={...offsets}
+   for(const i of dirty)[lots[i].x,lots[i].z]=mean(lots[i].corners)
+   return dirty
+  }
+  grid.reshape(camp.corners)
+ }
  return grid
+}
+
+// Limit displacement from the original corner, even after repeated edits.
+// Reject folds and very acute angles anywhere along the shared boundary.
+export function guidedCorner(grid,p,x,z){
+ const base=p.base??p
+ let dx=x-base.x,dz=z-base.z
+ const scale=Math.max(1,Math.hypot(dx,dz)/.41)
+ dx/=scale;dz/=scale
+ if(Math.abs(dx)<.035)dx=0
+ if(Math.abs(dz)<.035)dz=0
+ for(let k=0;k<9;k++){
+  const q={x:base.x+dx,z:base.z+dz}
+  if(p.faces.every(i=>{
+   const ring=grid.lots[i].corners.map(v=>v===p?q:v)
+   return ring.every((a,n)=>{
+    const b=ring[(n+1)%4],c=ring[(n+2)%4]
+    return (b.x-a.x)*(c.z-b.z)-(b.z-a.z)*(c.x-b.x)>.32
+   })
+  }))return [dx,dz]
+  dx*=.8;dz*=.8
+ }
+ return [0,0]
 }
 
 // Reassign lots of an older grid by position, keeping building types and

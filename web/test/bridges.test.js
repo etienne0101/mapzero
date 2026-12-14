@@ -36,3 +36,24 @@ test('trois types de ponts avec leur coût',()=>{
  assert.deepEqual(Object.keys(bridgeTypes),['wood','stone','double'])
  assert.ok(bridgeTypes.double.cost[1]>bridgeTypes.stone.cost[1])
 })
+
+import {riverSpans,piers} from '../src/waterfront.js'
+import {drawOverpass} from '../src/overpass.js'
+
+test('tablier continu sur les deux berges, même avec des parcelles rasantes',()=>{
+ for(const kind of Object.keys(bridgeTypes)){
+  const sample=(x,z)=>.05*x-.03*z
+  const cells=[0,.001,.62,1].map((t,i)=>({id:'bridge',kind,next:i+1,point:{x:4*t,z:3*t}}))
+  const decks=[]
+  riverSpans(cells,sample,d=>decks.push(d))
+  assert.equal(decks.length,1)
+  const deck=decks[0],parts=[]
+  const put=(...p)=>parts.push(p)
+  piers(deck,sample,put)
+  const {vertices,colors}=drawOverpass(deck,sample,put)
+  assert.ok(vertices.length&&vertices.every(Number.isFinite)&&colors.length===vertices.length)
+  assert.ok(parts.every(p=>p.every(Number.isFinite)&&p.slice(4,7).every(v=>v>0)))
+  for(const {point:p} of [cells[0],cells.at(-1)])assert.ok(Math.abs(p.deck-sample(p.x,p.z))<.015)
+  for(const [i,p] of deck.points.entries())if(i)assert.ok(Math.abs(p.deck-deck.points[i-1].deck)<.11)
+ }
+})

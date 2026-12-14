@@ -91,8 +91,8 @@ export async function globe(onPick,onZoom,onCamp){
   active=true
   frame()
   map.addSource('links',{type:'geojson',data:empty})
-  for(const [id,width,color] of [['bed',6,'#633f29'],['lane',3,'#ffdb91']])
-   map.addLayer({id,type:'line',source:'links',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':color,'line-width':['interpolate',['linear'],['zoom'],6,1,13,width]}})
+  for(const [id,width,color] of [['bed',6.6,'#50493d'],['verge',5.2,'#e1d2b1'],['lane',3.1,'#ac9678']])
+   map.addLayer({id,type:'line',source:'links',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':color,'line-opacity':id==='bed'?.65:.96,'line-blur':id==='bed'?.85:.2,'line-width':['interpolate',['linear'],['zoom'],6,width*.29,13,width,17,width*1.65]}})
   // Natural ways: a dotted footpath, and a short dashed blue stroke where
   // travellers take a rowing boat across water without a bridge.
   map.addSource('natural',{type:'geojson',data:empty})
@@ -162,8 +162,12 @@ export async function globe(onPick,onZoom,onCamp){
   cancelAnimationFrame(sailing)
   let last=0
   const step=now=>{
+   if(document.hidden||map.getContainer().hidden||!active){
+    sailing=setTimeout(()=>fleet(game),700)
+    return
+   }
    sailing=requestAnimationFrame(step)
-   if(now-last<95||!active||map.getContainer().offsetParent===null)return
+   if(now-last<95)return
    last=now
    const g=game?.()
    const boats=g?voyages(g,(now/14000)%1):[]

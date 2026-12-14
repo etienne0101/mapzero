@@ -1,3 +1,4 @@
+import {manifest} from './provisions.js'
 import {navigateWater} from './navigation.js'
 import {seaLink,portOf,openLine,remaining} from './ports.js'
 import {route} from './routes.js'
@@ -20,7 +21,7 @@ export function logistics(g,world,current,{esc,num,commit}){
   const ready=target&&portOf(target)!=null&&portOf(current)!=null
   const convoy=(g.transit??[]).filter(m=>!!m.sea===sea&&(m.a===a&&m.b===b||m.a===b&&m.b===a))
   const summary=convoy.map(m=>'<div>'+(m.a===a?'↗ Départ':'↙ Arrivée')+' J'+(m.a===a?m.sent:m.due)+' · '+
-   [m.visitors?m.visitors+(m.returning?' en retour':' en visite'):'',cargo(m.goods,0)].filter(Boolean).join(' · ')+'</div>').join('')
+   [manifest(m),cargo(m.goods,0)].filter(Boolean).join(' · ')+'</div>').join('')
   const history=g.mail.filter(m=>m.a===a||m.b===a).reverse().map(m=>`
    <article class="mail"><small>${m.received?'Livré':'En route'} ${m.sea?'· ⚓':''} · J${m.due}　${esc(g.camps[m.a].name)} → ${esc(g.camps[m.b].name)}</small>
     <div>${m.visitors?m.visitors+' voyageurs · ':''}${cargo(m.goods,m.books)} ${m.plan?' · Savoir transmis · '+esc(g.catalog[m.plan].name):''}</div>

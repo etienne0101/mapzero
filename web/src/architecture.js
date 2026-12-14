@@ -1,6 +1,9 @@
+import {outlineLot,centre} from './roadside.js'
+import {streetDoor} from './streets.js'
 import {university} from './university.js'
-import {archway,turret,bartizan} from './estates.js'
-import {shops,isResidence,shopFacade,prestigeFacade,manner} from './commerce.js'
+import {foundation,lowerFacade,groundProfile} from './foundations.js'
+import {turret,bartizan} from './estates.js'
+import {clearance,shops,isResidence,shopFacade,prestigeFacade,manner} from './commerce.js'
 import * as T from 'three'
 import {dirs,N,X,Y} from './land.js'
 import {buildings,roofCell,deck,terraces,stairwells} from './roof.js'
@@ -8,7 +11,7 @@ import {styles,options} from './styles.js'
 
 // each(group,generate,positions,colors), when given, decides for every
 // connected building whether to generate it or to reuse a cached copy.
-export function architecture(camp,height,put,box,grid,setLot=()=>{},each=null){
+export function architecture(camp,height,put,box,grid,setLot=()=>{},each=null,sample=null,bases=new Map()){
  const {cells}=camp
  const style=styles[camp.style]||styles[options(camp.code,camp.center[1])[0]]
  let active
@@ -19,8 +22,47 @@ export function architecture(camp,height,put,box,grid,setLot=()=>{},each=null){
  }
  function generate(group){
   const lead=group[0],id=cells[lead].id
-  const base=Math.max(...group.map(i=>height[i]))+.065
-  if(id==='college')return university(group,cells,base,height,grid,put,i=>{active=i;setLot(i)},face,style)
+  const terrain=new Map(group.map(i=>[i,groundProfile(i,height,grid,sample)]))
+  const base=Math.max(...group.map(i=>{
+   const g=terrain.get(i)
+   return Math.max(g.centre+.065,g.high+(cells[i].gap===0?.46:.018))
+  }))
+  for(const i of group)bases.set(i,base)
+  const clipped=new Map()
+  if(grid)for(const i of group)if(cells[i].porch==null){
+   const ring=outlineLot(grid.lots[i],cells)
+   if(ring.length>4)clipped.set(i,ring)
+  }
+  function cornerBay(i,top,rise,tiles,wall,trim){
+    const footprint=clipped.get(i),ground=terrain.get(i),x=X(i),z=Y(i),h=cells[i].h
+    const [cx,cz]=centre(footprint)
+    let entrance=false
+    for(let k=0;k<footprint.length;k++){
+     const [a,b]=footprint[k],[u,v]=footprint[(k+1)%footprint.length]
+     const dx=u-a,dz=v-b,len=Math.hypot(dx,dz),angle=Math.atan2(-dz,dx)
+     if(len<.001)continue
+     const at=(shape,along,y,w,t,d,c,out)=>put(shape,x+(a+u)/2+(dx*along+dz*(out-.5))/len,y,z+(b+v)/2+(dz*along-dx*(out-.5))/len,w,t,d,c,angle)
+     const panel=(a,out,y,w,t,d,c)=>at(0,a,y,w,t,d,c,.5+out)
+     panel(0,-.025,ground.low-.18,len,top-ground.low+.18,.05,wall)
+     panel(0,0,top-.047,len,.047,.044,trim)
+     const diagonal=Math.abs(dx*dz)>.001
+     if(len>.42){
+      const grade=sample?sample(...grid.at(i,(a+u)/2,(b+v)/2)):height[i]
+      const lower=lowerFacade(at,base,grade,trim,wall,diagonal,len)
+      for(let j=0;j<h;j++){
+       const door=diagonal&&!entrance&&!j&&!lower
+       if(door)entrance=true
+       for(const s of len>.8?[-.25,.25]:[0]){
+        const entry=door&&s<.1
+        panel(s,.005,base+j*.5+(entry?0:.14),entry?.17:.132,entry?.34:.21,.02,trim)
+        panel(s,.019,base+j*.5+(entry?0:.155),entry?.135:.104,entry?.317:.18,.012,entry?0x663f2c:0x35495a)
+       }
+      }
+     }
+     face([[x+a,0,z+b],[x+cx,1,z+cz],[x+u,0,z+v]],top,rise,tiles)
+    }
+  }
+  if(id==='college')return university(group,cells,base,terrain,grid,put,i=>{active=i;setLot(i)},face,style,clipped,cornerBay)
   const shop=shops[id],hall=id==='market',size=group.length
   const lift=hall?Math.min(.53,.09+.114*Math.sqrt(size)):0
   const academic=['library','school'].includes(id),works=['paper','saw','kiln','iron'].includes(id)
@@ -29,11 +71,12 @@ export function architecture(camp,height,put,box,grid,setLot=()=>{},each=null){
   const tone=(color,k)=>new T.Color(color).multiplyScalar(k).getHex()
   const prestige=shops[id]?.prestige,gothic=prestige&&manner(style.id)==='gothic'
   const kind=noble||prestige&&!gothic?'ashlar':works?'log':style.kind
-  const trim=castle?0xb39872:works?0x58331f:style.trim
-  const wall=castle?0xc8b99e:manor||prestige&&!gothic?0xeed9b3:works?0xb68053:tone(style.wall,.925+.145*seed)
+  const baseTrim=castle?0xb39872:works?0x58331f:style.trim
+  const baseWall=castle?0xc8b99e:manor||prestige&&!gothic?0xeed9b3:works?0xb68053:tone(style.wall,.925+.145*seed)
   const tiles=noble?0x35465b:hall?0x366466:({school:0x88503d,library:0x416463,iron:0x4f4140})[id]||tone(style.roof,.875+.21*seed)
   const rise=manor?.54:hall?.26+lift*.34:style.rise*(academic?1.04:1),stone=0x998a7b,ivory=0xefdbb8
-  const decks=hall||castle?new Set():grid?terraces(cells,grid,group):new Set(group.filter(i=>deck(cells,i)))
+  const courts=new Map()
+  const decks=hall||castle?new Set():grid?terraces(cells,grid,group,courts):new Set(group.filter(i=>deck(cells,i)))
   const stairs=stairwells(cells,grid,decks)
   const same=(j,h)=>cells[j]?.id===id&&cells[j].h>=h
   const adj=(i,d)=>grid?grid.lots[i].neighbors[dirs.indexOf(d)]:i+d
@@ -54,10 +97,25 @@ export function architecture(camp,height,put,box,grid,setLot=()=>{},each=null){
    while(emptyRoof(b+1))b++
    for(let j=a;j<=b;j++)bays.set(grid.lotAt(j,l.row).i,{a,b})
   }
+  // Related tints, shared vertically and across pairs of neighbouring bays.
+  const lime=['stone','brick','ashlar','quebec'].includes(kind)
+  const wood=['log','board'].includes(kind)
+  const mix=(a,b,t)=>new T.Color(a).lerp(new T.Color(b),t).getHex()
+  const finishes=[[baseWall,baseTrim],[mix(baseWall,wood?0xcb955f:0xfff2d9,wood?.115:.38),mix(baseTrim,0x455b52,.22)],
+   [mix(baseWall,wood?0x562e23:0xb56341,wood?.23:.30),mix(baseTrim,0x573f34,.24)]]
   for(const i of group){
+   const l=grid?.lots[i]
+   const key=l?.col!=null?Math.floor(l.col/2)+Math.floor(l.row/2)*131:i
+   const variant=id==='home'?(Math.imul(key+17,0x9e3779b1)>>>16)%3:0
+   const [wall,trim]=finishes[variant]
    active=i;setLot(i)
    const near=d=>adj(i,d)
    const {h}=cells[i],x=X(i),z=Y(i),top=base+h*.5+lift
+   const ground=terrain.get(i)
+   if(clipped.has(i)){
+    cornerBay(i,top,rise,tiles,wall,trim)
+    continue
+   }
    const joined=j=>cells[j]?.id===id&&cells[j].h===h&&!decks.has(j)
    const span=d=>{
     let n=0,k=i,j=near(d)
@@ -71,13 +129,8 @@ export function architecture(camp,height,put,box,grid,setLot=()=>{},each=null){
    const mass=group.length>=4
    const porch=cells[i].porch
    const tower=isResidence(id)&&h>=3&&dirs.every(d=>!same(near(d),h))
-   if(porch==null)box(x,height[i]-.23,z,1,base-height[i]+.23,1,stone)
-   else{
-    const mouths=[-1,1].filter(sign=>cells[near(dirs[porch+(sign<0?2:0)])]?.porch==null)
-    archway(put,x,z,base,porch,wall,stone,ivory,trim,mouths)
-    for(const s of [-.407,.407])box(x+(porch?s:0),height[i]-.23,z+(porch?0:s),porch?.186:1,base-height[i]+.23,porch?1:.186,stone)
-   }
-   const cut=porch==null?0:.5
+   foundation(put,i,cells[i],base,ground,k=>cells[near(dirs[k])],wall,stone,ivory,trim)
+   const cut=clearance(cells[i])*.5
    const side=stairs.get(i),access=side!=null
    if(!access)box(x,base+cut,z,1,h*.5+lift-cut,1,wall)
    else{
@@ -97,11 +150,19 @@ export function architecture(camp,height,put,box,grid,setLot=()=>{},each=null){
      slab(0,.4575-j*.085,top-.51+t,.428,.015,.09,ivory)
     }
    }
+   const streetLot=grid?streetDoor(grid,cells,i):null
+   const doorSide=streetLot!=null?dirs[grid.lots[i].neighbors.indexOf(streetLot)]
+    :i===entrance?[N,...dirs].find(d=>!cells[near(d)]):null
    for(const d of dirs){
     const dx=Math.abs(d)===1?d:0,dz=(d-dx)/N,along=dz-dx*N
+    const grade=ground.edge(dirs.indexOf(d))
+    const at=(shape,a,y,w,t,depth,color,out)=>put(shape,x+dx*out+a*dz,y,z+dz*out-a*dx,w,t,depth,color,Math.atan2(dx,dz))
+    const edgeColor=kind==='frame'||kind==='log'?trim:ivory
+    const lower=porch==null&&!same(near(d),1)&&lowerFacade(at,base,grade,edgeColor,wall,
+     d===doorSide||!cells[near(d)]&&dz===1,1,kind==='brick'?3:lime?4:kind==='log'?1:kind==='board'?2:0)
     const len=1+span(along)+span(-along)
     for(let j=0;j<h;j++){
-     if(!j&&porch!=null||same(near(d),j+1)||access&&j===h-1&&d===dirs[side])continue
+     if(j<cut*2||same(near(d),j+1)||access&&j===h-1&&d===dirs[side])continue
      const y=base+j*.5+(j?lift:0)
      function detail(a,b,w,t,depth,color,out=.5,roll=0){
       // Thin facade inlays are single, outward-facing panels. Retain
@@ -113,7 +174,7 @@ export function architecture(camp,height,put,box,grid,setLot=()=>{},each=null){
      function pane(a,b,w,t,color){
       put(15,x+dx*.524+a*dz,y+b,z+dz*.524-a*dx,w,t,.025,color,Math.atan2(dx,dz))
      }
-     if(prestige&&j<h-(cells[i].homes??0)&&!(!j&&porch!=null)){
+     if(prestige&&(!lower||j)&&j<h-(cells[i].homes??0)&&!(!j&&porch!=null)){
       prestigeFacade(id,j,detail,pane,d===N,style.id,j===h-1)
       continue
      }
@@ -121,11 +182,11 @@ export function architecture(camp,height,put,box,grid,setLot=()=>{},each=null){
       shopFacade(id,j,detail,pane,d===N)
       continue
      }
-     if(shop&&!j){
+     if(shop&&!j&&!lower&&porch==null){
       const accent=shop.color,head=.5+lift,wood=0x503121
       const band=(a,b,w,t,c,out=.535)=>detail(a,b,w,t,.03,c,out)
       const street=cells[near(d)]?.id
-      const awning=!street||['avenue','path','roman','boulevard','pedestrian','monument','garden'].includes(street)
+      const awning=!street||['avenue','path','roman','cycleway','boulevard','pedestrian','monument','garden'].includes(street)
       band(0,.014,.996,head-.029,accent,.507)
       band(0,.04,.86,head-.153,hall?0x173838:0x284457)
       for(const k of [-1,1]){
@@ -162,19 +223,21 @@ export function architecture(camp,height,put,box,grid,setLot=()=>{},each=null){
      beam(0,0,1,.034,j?edge:stone)
      // One plane per storey instead of a separate instance per joint.
      // Plane depth is unused, so it carries the pattern selector.
-     const finish=kind==='log'?1:kind==='board'?2:kind==='brick'?3:['stone','quebec','ashlar'].includes(kind)?4:0
-     if(finish)put(15,x+dx*.511,y+.032,z+dz*.511,1,.426,finish,wall,Math.atan2(dx,dz))
+     const finish=lime&&variant===1&&j>0?0:kind==='log'?1:kind==='board'?2:kind==='brick'?3:['stone','quebec','ashlar'].includes(kind)?4:0
+     if(finish)put(15,x+dx*.511,y+.032,z+dz*.511,1,.426,lime&&variant===1?finish+.375:finish,wall,Math.atan2(dx,dz))
      for(const sign of [-1,1]){
       if(kind==='frame'){
        beam(sign*.459,.02,.046,.44,trim)
        detail(sign*.40,.18,.29,.03,.052,trim,.501,sign*1.13)
+      }else if(variant===1&&!wood){
+       if(!same(near(sign*along),j+1))beam(sign*.469,.025,.062,.43,edge)
       }else if(!same(near(sign*along),j+1)){
        for(let k=0;k<5;k++)beam(sign*.464,k*.09,k%2?.072:.106,.079,edge)
       }
      }
-     const door=i===entrance&&d===N&&!j
+     const door=d===doorSide&&!j&&!lower&&porch==null
      const bays=door?[0]:castle?[-.22,.22]:academic||manor||len>=4&&seed>.63?[-.31,0,.31]:[-.224,.224]
-     const w=castle?.092:bays.length===3?.142:works?.232:.175+.027*seed
+     const w=castle?.092:bays.length===3?.142:works?.232:.161+.023*seed+.009*variant
      for(const a of bays){
       if(door){
        const width=works?.61:mass?.32:.235
@@ -182,7 +245,14 @@ export function architecture(camp,height,put,box,grid,setLot=()=>{},each=null){
        detail(a,0,width,.364,.028,0x643b26,.538)
        for(const s of [-1,1])detail(a+s*width*.23,.048,width*.36,.23,.02,0x825034,.557)
        detail(a,.293,width*.81,.053,.014,0x243940,.56)
-       detail(0,-.046,width+.14,.06,.21,stone,.59)
+       const foot=ground.low-y-.1
+       const steps=Math.min(4,Math.floor((y-grade)/.046))
+       for(let k=1;k<=steps;k++){
+        const level=-(y-grade)*k/(steps+1)
+        detail(0,foot,width+.14,level-foot,.054,edge,.68+(k-1)*.05)
+       }
+       detail(0,foot,width+.14,.014-foot,.16,wall,.57)
+       detail(0,-.018,width+.14,.032,.17,edge,.57)
        detail(0,.395,width+.18,.04,.22,tiles,.58)
        continue
       }
@@ -219,7 +289,7 @@ export function architecture(camp,height,put,box,grid,setLot=()=>{},each=null){
     if(!same(near(u),1)&&!same(near(v*N),1)&&(castle||mass))
      bartizan(put,x+u*.401,z+v*.401,base,top-base,tiles,wall,castle?trim:ivory)
    }
-   if(tower){turret(put,x,z,top,tiles,wall,castle?trim:ivory,castle,seed);continue}
+   if(tower&&!decks.has(i)){turret(put,x,z,top,tiles,wall,castle?trim:ivory,castle,seed);continue}
    if(castle){
     box(x,top,z,1,.04,1,tiles)
     for(let j=0;j<4;j++)if(!same(near(dirs[j]),h)){
@@ -231,32 +301,45 @@ export function architecture(camp,height,put,box,grid,setLot=()=>{},each=null){
     continue
    }
    if(decks.has(i)){
-    if(!access)box(x,top,z,1,.052,1,0xe2be8e)
+    if(!access)box(x,top,z,1,.052,1,courts.has(i)?0xdccdb2:0xe2be8e)
     for(const d of dirs)if(!same(near(d),h)&&d!==dirs[side]){
      const u=Math.abs(d)===1?d:0,v=(d-u)/N
      box(x+u*.46,top+.04,z+v*.46,u?.08:1,.117,u?1:.08,stone)
     }
-    // Patio between taller buildings of any kind: terracotta tiles, pots
-    // and triangular shade sails hooked to the surrounding walls.
-    const walls=grid?grid.lots[i].neighbors.map(j=>cells[j]):[]
-    if(grid&&walls.length===4&&walls.every(c=>c&&c.h>h&&c.id!==id)){
-     box(x,top+.052,z,.9,.012,.9,0xc98a62)
-     for(const [a,b] of [[-.3,-.3],[.3,.3],[-.3,.3]])put(8,x+a,top+.064,z+b,.12,.1,.12,0xa4583a)
-     for(const [a,b] of [[-.3,-.3],[.3,.3],[-.3,.3]])put(2,x+a,top+.15,z+b,.17,.16,.17,0x5f8c45)
-     put(6,x+.12,top+.064,z-.1,.16,.09,.16,0x6e4a32)
-     const lift=Math.min(...walls.map(c=>c.h))-h
-     const hook=(u,v,k)=>[x+u*.47,top+Math.min(.42,lift*.5-.04)+k,z+v*.47]
-     const tone=[0xf4ead2,0xe9c07a,0xd9704b,0xf7f1e3][seed*4|0]
-     const flip=seed<.5
-     const sails=[-1,1].map(e=>[[-.95,e],[.95,e],[e*.12,e*.18]].map(([u,v])=>flip?[v,u]:[u,v]))
-     sails.forEach((t,k)=>{
-      const p=t.map(([u,v],n)=>hook(u,v,n===2?-.06:k*.05))
-      face([p[0],p[1],p[2]],0,1,k?tone:0xf7f1e3)
-      for(const [u,v] of t)box(x+u*.47,p[0][1]-.04,z+v*.47,.02,.06,.02,0x3b2f27)
-     })
-    }else if(!access&&dirs.every(d=>same(near(d),h+1))){
-     box(x,top+.05,z,.42,.16,.42,0xb87554)
-     put(2,x,top+.18,z,.48,.67,.48,0x567439)
+    const court=courts.get(i)
+    if(court){
+     if(!access){
+      for(const s of [-1,1]){
+       box(x+s*.415,top+.052,z,.045,.009,.87,0x927e66)
+       box(x,top+.052,z+s*.415,.79,.009,.045,0x927e66)
+      }
+      if(i!==court.centre)box(x,top+.052,z,.255,.009,.255,0x74908a,Math.PI/4)
+     }
+     const sides=court.perimeter.get(i)||0
+     const corner=[0,1,2,3].find(k=>(sides&(1<<k))&&(sides&(1<<((k+1)%4))))
+     if(corner!=null){
+      const a=[1,-1,-1,1][corner],b=[1,1,-1,-1][corner]
+      const p=[x+a*.5,top+.476,z+b*.5],q=[x-a*.38,top+.421,z+b*.5],r=[x+a*.5,top+.416,z-b*.38]
+      const m=[x+a*.06,top+.362,z+b*.06]
+      const hem=[x-a*.25,top+.331,z-b*.25]
+      face([p,q,m],0,1,0xf7ebce)
+      face([q,hem,m],0,1,0xf7ebce)
+      face([m,hem,r],0,1,0xe8b26b)
+      face([p,m,r],0,1,[0xefd69d,0xd97351,0x61908b][i%3])
+     }
+     if(!access){
+      if(i===court.centre||stairs.has(court.centre)&&i===court.lots.find(j=>!stairs.has(j))){
+       put(6,x,top+.052,z,.405,.083,.405,ivory)
+       put(6,x,top+.135,z,.335,.009,.335,0x58adae)
+       put(6,x,top+.144,z,.047,.13,.047,stone)
+       put(6,x,top+.274,z,.18,.025,.18,ivory)
+      }
+      for(const a of [-1,1])for(const b of [-1,1]){
+       if(!(sides&(a===1?1:4))&&!(sides&(b===1?2:8)))continue
+       box(x+a*.308,top+.052,z+b*.308,.245,.075,.245,0xb57050)
+       put(5,x+a*.308,top+.127,z+b*.308,.232,.16,.232,0x648440)
+      }
+     }
     }
     continue
    }

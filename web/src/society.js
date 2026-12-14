@@ -1,6 +1,6 @@
 import {shops,isResidence,residences,usableFloors} from './commerce.js'
 import {isStreet} from './streets.js'
-import {built} from './courtyard.js'
+import {cloisters} from './courtyard.js'
 
 // Workers per storey of each workplace. Shops carry their own figure.
 export const jobTable={port:5,saw:4,quarry:5,kiln:4,school:3,paper:3,library:3,iron:4,gold:5,college:6}
@@ -15,10 +15,11 @@ export const perShelter=3,maxShelters=36
 // day's traffic does, so the panel matches the people seen in the streets.
 export function census(g,c){
  const jobs=[],homes={home:0,manor:0,castle:0},elite={demand:0,supply:0,sources:[]}
- let housing=g.rules.settlers
+ let housing=g.rules.settlers,pastureCount=0
  for(const [key,cell] of Object.entries(c.cells)){
   const i=+key,{id,zone}=cell
   if(isStreet(id)||id==='wall'||zone!=null&&zone!==i)continue
+  if(id==='pasture'&&pastureCount++%6)continue
   const z=c.zones?.[zone]
   if(residences(cell)){
    const n=g.rules.housing*residences(cell)
@@ -55,11 +56,11 @@ export function byType(g,list){
 
 // Makeshift shelters on free parcels around the workplaces lacking housing,
 // shared in proportion to each workplace's jobs and never far from it.
-export function encampment(g,c,grid,info=census(g,c),reach=5){
+export function encampment(g,c,grid,info=census(g,c),reach=5,reserved=null){
  if(!info.shelters)return []
  const taken=new Set(),spots=[]
- const enclosed=l=>l.neighbors.length===4&&l.neighbors.every(j=>built(c.cells,j,isStreet))
- const free=l=>l?.open&&!c.cells[l.i]&&!c.field.water[l.r]&&!taken.has(l.i)&&!enclosed(l)
+ reserved??=new Set(cloisters(grid,c.cells,isStreet))
+ const free=l=>l?.open&&!c.cells[l.i]&&!c.field.water[l.r]&&!taken.has(l.i)&&!reserved.has(l.i)
  const places=info.jobs.filter(j=>!c.cells[j.i]?.zone).sort((a,b)=>b.slots-a.slots)
  const total=places.reduce((n,j)=>n+j.slots,0)||1
  let left=info.shelters

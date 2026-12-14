@@ -1,14 +1,19 @@
 // All pieces use the same instanced shapes and local basis as the house.
-export function archway(put,x,z,base,axis,wall,stone,light,trim,open){
+export function archway(put,x,z,base,axis,wall,stone,light,trim,open,levels=1){
+ const extra=(levels-1)*.5
  const turn=axis?0:Math.PI/2
  function part(a,b,y,w,h,d,c,roll=0){
   put(0,x+(axis?a:b),base+y,z+(axis?b:-a),w,h,d,c,turn,roll)
  }
  for(const s of [-1,1]){
-  part(.406*s,0,0,.188,.5,1,wall)
-  part(.405*s,0,0,.19,.074,1.015,stone)
-  part(.41*s,0,.226,.233,.052,1.03,light)
+  part(.406*s,0,0,.188,.5+extra,1,wall)
+  for(const end of open){
+   part(.356*s,.515*end,0,.081,extra+.235,.056,light)
+   part(.356*s,.523*end,extra+.205,.127,.058,.082,stone)
+  }
+  part(.41*s,0,extra+.226,.233,.052,1.03,light)
  }
+ base+=extra
  // The inner edge of the stone ring follows the elliptical vault.
  for(let k=0;k<11;k++){
   const t=(k+.5)*Math.PI/11,a=.344*Math.cos(t),y=.258+.189*Math.sin(t)
@@ -17,7 +22,7 @@ export function archway(put,x,z,base,axis,wall,stone,light,trim,open){
   part(a,0,y-.048,w,.096,1,k%2?stone:wall,roll)
   const high=.5-y
   part(a,0,y,w*1.05,high,1,wall)
-  for(const s of open)part(a,s*.514,y-.057,w*1.01,k===5?.132:.109,.041,k===5?trim:k%2?wall:light,roll)
+  for(const s of open)part(a,s*.514,y-.057,w*1.01,k===5?.132:.109,.041,k===5?trim:k%2?stone:light,roll)
  }
 }
 
