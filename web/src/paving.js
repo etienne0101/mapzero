@@ -1,14 +1,13 @@
-import {N,dirs} from './land.js'
+import {shoreline} from './coast.js'
 import {square} from './squares.js'
 import {ornaments} from './ornaments.js'
 import * as T from 'three'
 import {roads} from './streets.js'
 import {streetMask,hasEdge} from './lines.js'
 
-export function paving(camp,material,grid,desert=false,waterColor=0x458997){
+export function paving(camp,material,grid,desert=false,waterColor=0x458997,coast){
  const water=camp.field.water
- const shore=new T.DataTexture(Uint8Array.from(water,(v,i)=>Math.round(255*(.6*v+.1*dirs.reduce((n,d)=>n+(water[i+d]||0),0)))),N,N,T.RedFormat)
- shore.magFilter=shore.minFilter=T.LinearFilter;shore.unpackAlignment=1;shore.needsUpdate=true
+ const shore=shoreline(water,coast)
  const rows=Math.ceil(grid.lots.length/256)
  const pixels=new Uint8Array(256*rows*4)
  const texture=new T.DataTexture(pixels,256,rows)
@@ -96,7 +95,7 @@ export function paving(camp,material,grid,desert=false,waterColor=0x458997){
  const lamps=new Uint8Array(rows*256*2)
  const pools=new T.DataTexture(lamps,256,rows,T.RGFormat)
  pools.needsUpdate=true
- const paint={snow:{value:0},night:{value:0},
+ const paint={coast,shore,snow:{value:0},night:{value:0},
   resetLights(){lamps.fill(0);pools.needsUpdate=true},
   lamp(i,x,z){lamps[2*i]=Math.round(128+240*x);lamps[2*i+1]=Math.round(128+240*z)}
  }
@@ -208,12 +207,12 @@ export function paving(camp,material,grid,desert=false,waterColor=0x458997){
     float wet=texture2D(shore,worldPoint.xz/145.+.5).r;
     if(wet>.005){
      vec2 st=worldPoint.xz;
-     float tide=wet+.035*sin(st.x*2.1+st.y*1.7)+.022*sin(st.y*3.7-st.x);
+     float tide=wet+.009*sin(st.x*1.7+st.y*1.2)+.006*sin(st.y*3.7-st.x);
      float aa=min(.16,fwidth(tide)*.48);
      vec3 sand=mix(diffuseColor.rgb,vec3(.59,.444,.267),.77+.08*grain);
-     vec3 shallow=mix(vec3(.195,.42,.32),seaColor,smoothstep(.45,.94,tide));
-     diffuseColor.rgb=mix(diffuseColor.rgb,sand,smoothstep(.012,.32,tide));
-     diffuseColor.rgb=mix(diffuseColor.rgb,shallow,smoothstep(.41-aa,.55+aa,tide));
+     vec3 shallow=mix(vec3(.168,.459,.405),seaColor,smoothstep(.45,.94,tide));
+     diffuseColor.rgb=mix(diffuseColor.rgb,sand,smoothstep(.025,.29,tide));
+     diffuseColor.rgb=mix(diffuseColor.rgb,shallow,smoothstep(.45-aa,.53+aa,tide));
     }
     vec3 naturalGround=diffuseColor.rgb;
     int kind=dataLot.x;

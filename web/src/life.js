@@ -1,3 +1,4 @@
+import {breakers} from './coast.js'
 import {weather} from './weather.js'
 import {shops,residences,hallName,shopTitle,shopLevel} from './commerce.js'
 import {square,furniture,offset} from './squares.js'
@@ -297,6 +298,8 @@ export function life({root,camp,game,grid,scene,renderer,camera,sample,paint,dra
  <small></small><div class="legend" hidden>Peu <i></i> Fréquenté</div>`
  root.append(hud)
  const climate=weather(hud,scene,overlay,draw)
+ const surf=breakers(overlay,grid,sample,{...paint,night:climate.dark})
+ let waves=false
  const get=s=>hud.querySelector(s)
  let time=atHour(7.6),paused=false,heat=false,plan,gates=[],signs=[],last=0,frame=0,visible=0,stale=true,previous=''
  const point=new T.Vector3()
@@ -410,7 +413,8 @@ export function life({root,camp,game,grid,scene,renderer,camera,sample,paint,dra
  let moved=-Infinity,shown=null
  function show(rebuild=false,light=false){
   if(rebuild){
-   if(climate.active()&&!frame)frame=requestAnimationFrame(tick)
+   waves=!!surf?.update(camera)
+   if((waves||climate.active())&&!frame)frame=requestAnimationFrame(tick)
    fast=light;onscreen=[]
    if(camera.zoom>.74)for(const seat of diners){
     point.set(seat.x,seat.y,seat.z).project(camera)
@@ -454,8 +458,8 @@ export function life({root,camp,game,grid,scene,renderer,camera,sample,paint,dra
    if(visible>=maxActors)break
    people.diner(seat,time);visible++
   }
-  if(!climate.active()&&!old&&!visible&&!rebuild)return
-  if(!visible&&!climate.active()){renderer.render(scene,camera);stale=true;return}
+  if(!waves&&!climate.active()&&!old&&!visible&&!rebuild)return
+  if(!waves&&!visible&&!climate.active()){renderer.render(scene,camera);stale=true;return}
   people.finish()
   if(stale&&performance.now()-moved<250)return background.direct(scene,overlay,camera)
   if(stale){background.capture(scene,camera);stale=false}
@@ -464,7 +468,7 @@ export function life({root,camp,game,grid,scene,renderer,camera,sample,paint,dra
  let pace=16.7,previousFrame=0
  function tick(t){
   frame=0
-  if(!climate.active()&&(paused||!plan.trips.length&&!diners.length))return
+  if(!climate.active()&&(paused||!waves&&!plan.trips.length&&!diners.length))return
   frame=requestAnimationFrame(tick)
   // Figures move at 60 fps while frames keep pace, and fall back to
   // 30 fps on a loaded or hot machine. The town stays cached.
@@ -472,10 +476,11 @@ export function life({root,camp,game,grid,scene,renderer,camera,sample,paint,dra
   previousFrame=t
   // A live backdrop filter can cost more than the cached city on a
   // constrained compositor. Retain the gradients and drop only the blur.
-  if(t-last<(visible||climate.active()?pace>20?32:15:100))return
+  if(t-last<(visible||climate.active()?pace>20?32:15:waves?48:100))return
   const dt=last?Math.min(.066,(t-last)/1000):0
   last=t
   if(fast||document.hidden||document.querySelector(demo?'dialog[open]':'.studio,dialog[open]'))return
+  if(waves)surf.step(t)
   if(climate.active())climate.step(dt)
   if(!paused){time=(time+dt)%cycle;status()}
   // The camera already drew this frame, with the figures.
@@ -532,7 +537,7 @@ export function life({root,camp,game,grid,scene,renderer,camera,sample,paint,dra
    cancelAnimationFrame(frame);hud.remove()
    if(pending)(idle?cancelIdleCallback:clearTimeout)(pending)
    for(const s of signs)s.label.remove()
-   people.dispose();background.dispose();climate.dispose()
+   people.dispose();background.dispose();climate.dispose();surf?.dispose()
   }
  }
 }

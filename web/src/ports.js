@@ -20,7 +20,7 @@ function channels(water){
 // A port needs open water in front of it leading to navigable water. The
 // channel may lie a few cells out: a narrow arm or a shallow edge is fine.
 export function berth(c,lot){
- if(!lot?.open)return
+ if(!lot?.open&&!lot?.bank)return
  const {water}=c.field,next=channels(water),r=lot.r
  for(const d of [...dirs,...dirs.map((d,k)=>d+dirs[(k+1)%4])]){
   if(!water[r+d])continue
@@ -34,7 +34,7 @@ export function berth(c,lot){
 // The main port; wings along the bank are drawn and counted with it.
 export function portOf(c){
  let wing
- for(const i in c.cells)if(c.cells[i].id==='port'){if(!c.cells[i].wing)return +i;wing??=+i}
+ for(const i in c.cells)if(c.cells[i].id==='port'){if(c.cells[i].wing==null)return +i;wing??=+i}
  return wing
 }
 export const portMax=8
@@ -43,7 +43,7 @@ export const portLevel=c=>Object.values(c.cells).reduce((n,p)=>n+(p.id==='port'?
 export function wingAt(c,grid,lot,main=portOf(c)){
  if(main==null||!lot||c.cells[lot.i])return null
  const water=c.field.water
- if(!lot.open&&!water[lot.r])return null
+ if(!lot.open&&!lot.bank&&!water[lot.r])return null
  const near=new Set(lot.corners.flatMap(p=>p.faces??[]))
  if(![...near].some(j=>c.cells[j]?.id==='port'))return null
  // Keep the fairway clear, even when building out over the water.
@@ -58,6 +58,21 @@ export function wingAt(c,grid,lot,main=portOf(c)){
  }
  return null
 }
+// Compare the neighbours of the removed wing, so a legacy disconnected
+// area never prevents repairs elsewhere in the same port.
+export function dividesPort(c,grid,i){
+ const adjacent=j=>grid.lots[j].corners.flatMap(v=>v.faces).filter(k=>k!==i&&c.cells[k]?.id==='port')
+ const around=new Set(adjacent(i))
+ if(around.size<2)return false
+ const seen=new Set([around.values().next().value])
+ for(const j of seen){
+  around.delete(j)
+  if(!around.size)return false
+  for(const k of adjacent(j))seen.add(k)
+ }
+ return true
+}
+
 export function approach(c,i){
  const {channel,shore}=c.cells[i],next=channels(c.field.water)
  const path=[shore,channel]

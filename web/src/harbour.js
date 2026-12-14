@@ -1,92 +1,226 @@
 import {X,Y,dirs} from './land.js'
-import {portOf,portLevel} from './ports.js'
+import {portOf,portLevel,approach} from './ports.js'
+import {raster} from './mesh.js'
 
-// One orientation, one customs house and one beacon for the entire harbour.
-// Adjacent sheds share their ridge direction; the apron remains unobstructed.
-export function harbour(c,grid,sample,put){
+const granite=0x938a7c,stone=0xc6bba5,cap=0xe4d9c0,iron=0x29464b,oak=0x865335
+const red=0xb44c35,slate=0x435463,plaster=0xf3e8ce
+
+// Each corner belongs to all the adjoining aprons. The shared apron
+// climbs with the bank while buildings sit on level granite plinths.
+export function harbour(c,grid,sample,put,triangle){
  const main=portOf(c)
  if(main==null)return
- const l=grid.lots[main],port=c.cells[main],level=portLevel(c)
- const sx=X(port.shore)-X(l.r),sz=Y(port.shore)-Y(l.r)
- const len=Math.hypot(sx,sz)||1,u=sx/len,v=sz/len,angle=Math.atan2(-v,u)
- const stone=0xc8b691,ivory=0xeddab7,roof=0xa44932,wood=0x855130,deep=0x285054
- for(const [key,cell] of Object.entries(c.cells)){
-  if(cell.id!=='port')continue
-  const i=+key,p=grid.lots[i],h=cell.h,y=sample(p.x,p.z)
-  const primary=i===main,wet=c.field.water[p.r]
-  const front=primary||wet||dirs.some(d=>c.field.water[p.r+d])
-  const part=(a,b,t,w,r,d,col,k=0)=>put(k,p.x+a*u-b*v,y+t,p.z+a*v+b*u,w,r,d,col,angle)
-  const slab=(a,b,t,w,r,d,col)=>part(a,b,t,w,r,d,col)
-  slab(0,0,-.41,1.018,.445,1.018,0x948571)
-  slab(0,0,.035,1.01,.036,1.01,stone)
-  // Join neighbouring aprons, including diagonal parcel corners.
-  for(const j of new Set(p.corners.flatMap(q=>q.faces))){
-   const q=grid.lots[j],other=c.cells[j]
-   if(!other||other.id!=='port'&&other.id!=='quay'||other.id==='port'&&j<=i)continue
-   const end=other.point??q,dx=end.x-p.x,dz=end.z-p.z,d=Math.hypot(dx,dz)
-   if(d>1.78)continue
-   const rise=sample(end.x,end.z)-y
-   put(0,p.x+dx*.5,y+rise*.5-.26,p.z+dz*.5,Math.hypot(d,rise),.327,.665,stone,Math.atan2(-dz,dx),Math.atan2(rise,d))
-  }
-  if(front){
-   slab(.455,0,.071,.085,.041,1,ivory)
-   for(const b of [-.34,.34])part(.425,b,.11,.058,.089,.058,deep,6)
-  }
-  if(primary){
-   // Broad landing and fenders on the approach side.
-   for(let j=0;j<7;j++)slab(.22+j*.084,0,.095,.08,.064,.52,j%2?0xb17849:0xc88c55)
-   for(const b of [-.24,.24])for(const a of [.27,.69])part(a,b,-.33,.071,.58,.071,wood,6)
-  }
-  const court=wet||!primary&&front&&h===1
-  if(!court){
-   const height=primary?.43+.075*Math.min(4,level-1):.32+.057*Math.min(4,h)
-   const a=-.18,d=primary?.74:.87
-   slab(a,0,.07,.5,height,d,ivory)
-   slab(a,0,height+.057,.58,.052,d+.06,wood)
-   part(a,0,height+.107,.61,primary?.208:.148,d+.084,roof,4)
-   slab(a,0,height+(primary?.302:.242),.052,.04,d+.09,0xbc6242)
-   for(const b of [-.244,0,.244]){
-    slab(.079,b,.08,.024,.244,.166,deep)
-    slab(.096,b,.308,.05,.035,.21,wood)
-    for(const s of [-1,1])slab(.134,b+s*.1,.073,.043,.265,.036,ivory)
-    if(height>.43){
-     slab(.072,b,.393,.018,.121,.107,deep)
-     slab(.09,b,.39,.013,.13,.012,stone)
+ const water=c.field.water,level=portLevel(c),base=grid.lots[main]
+ const lots=Object.keys(c.cells).filter(i=>c.cells[i].id==='port').map(i=>grid.lots[i])
+ const floor=new Map(),heights=new Map()
+ for(const p of lots){
+  const y=sample(p.x,p.z)+.093
+  floor.set(p.i,y)
+  for(const v of p.corners)heights.set(v,Math.max(heights.get(v)??-Infinity,sample(v.x,v.z)+.075,y-.08))
+ }
+ const point=v=>({x:v.x,z:v.z,y:heights.get(v)})
+ function beam(a,b,w,h,col,offset=0){
+  const dx=b.x-a.x,dz=b.z-a.z,dy=b.y-a.y,d=Math.hypot(dx,dz)
+  put(0,(a.x+b.x)/2,(a.y+b.y-h)/2+offset,(a.z+b.z)/2,Math.hypot(d,dy)+.008,h,w,col,Math.atan2(-dz,dx),Math.atan2(dy,d))
+ }
+ for(const p of lots){
+  const mid={x:p.x,z:p.z,y:floor.get(p.i)}
+  for(let k=0;k<4;k++){
+   const a=point(p.corners[(k+1)%4]),b=point(p.corners[(k+2)%4])
+   triangle?.(mid,b,a,stone)
+   const j=p.neighbors[k],other=c.cells[j]
+   if(other?.id==='port')continue
+   const low=Math.min(a.y,b.y,mid.y,water[grid.lots[j]?.r]?sample(grid.lots[j].x,grid.lots[j].z):mid.y)-.45
+   const A={...a,y:low},B={...b,y:low}
+   triangle?.(a,b,A,granite);triangle?.(A,b,B,granite)
+   if(other?.id==='quay'||['roman','path','pedestrian','avenue','boulevard','cycleway'].includes(other?.id)){
+    const q=other.point??grid.lots[j]
+    beam(mid,{...q,y:other.point?.deck??sample(q.x,q.z)+.02},.53,.095,stone)
+   }else if(water[grid.lots[j]?.r]){
+    beam(a,b,.095,.076,cap,-.009)
+    for(const f of [.17,.83]){
+     const x=a.x+(b.x-a.x)*f,z=a.z+(b.z-a.z)*f,y=a.y+(b.y-a.y)*f
+     put(11,x,y-.36,z,.068,.46,.068,iron)
+     put(11,x,y+.087,z,.09,.027,.09,oak)
     }
    }
-   slab(.117,0,.342,.205,.048,d+.06,deep)
-   for(const s of [-1,1])for(const j of [-1,1])slab(a+j*.119,s*d/2,.196,.102,.15,.019,deep)
-  }else{
-   for(let j=0;j<Math.min(4,h+1);j++){
-    const a=-.26+.174*(j%2),b=-.24+.17*Math.floor(j/2)
-    slab(a,b,.072,.162,.144,.154,0xb77a43)
-    slab(a,b,.211,.029,.012,.154,wood)
-   }
-   // Join neighbouring aprons, including diagonal parcel corners.
-  for(const j of new Set(p.corners.flatMap(q=>q.faces))){
-   const q=grid.lots[j],other=c.cells[j]
-   if(!other||other.id!=='port'&&other.id!=='quay'||other.id==='port'&&j<=i)continue
-   const end=other.point??q,dx=end.x-p.x,dz=end.z-p.z,d=Math.hypot(dx,dz)
-   if(d>1.78)continue
-   const rise=sample(end.x,end.z)-y
-   put(0,p.x+dx*.5,y+rise*.5-.26,p.z+dz*.5,Math.hypot(d,rise),.327,.665,stone,Math.atan2(-dz,dx),Math.atan2(rise,d))
   }
-  if(front){
-    slab(-.17,.225,.07,.069,.53,.069,wood)
-    slab(.039,.225,.595,.56,.051,.057,wood)
-    slab(.296,.225,.36,.014,.24,.014,deep)
-    slab(.296,.225,.286,.089,.08,.09,0x996839)
+  for(const v of p.corners)for(const j of v.faces){
+   if(j<=p.i||!floor.has(j)||p.neighbors.includes(j))continue
+   if(p.neighbors.some(n=>floor.has(n)&&v.faces.includes(n)))continue
+   const q=grid.lots[j]
+   // Chamfer both sides of a diagonal joint, leaving the street
+   // and building footprints on either side clear.
+   const end={x:q.x,z:q.z,y:floor.get(j)}
+   const pivot=point(v)
+   const towards=b=>({x:v.x+.37*(b.x-v.x),z:v.z+.37*(b.z-v.z),y:pivot.y+.37*(heights.get(b)-pivot.y)})
+   for(const sign of [-1,1]){
+    const edge=(l,s)=>l.corners[(l.corners.indexOf(v)+4+s)%4]
+    const a=edge(p,sign),b=edge(q,-sign)
+    if(a.faces.some(n=>b.faces.includes(n)&&c.cells[n]))continue
+    const A=towards(a),B=towards(b)
+    triangle?.(pivot,sign>0?A:B,sign>0?B:A,stone)
+    beam(A,B,.066,.145,granite,-.044)
+   }
+   beam(mid,end,.36,.125,cap,-.05)
+  }
+ }
+
+ // Use a short reach of shoreline to estimate a stable seaward normal.
+ function frame(p){
+  let x=0,z=0
+  for(let a=-2;a<=2;a++)for(let b=-2;b<=2;b++)if(water[raster(p.x+a,p.z+b)]){
+   x+=a;z+=b
+  }
+  const shore=c.cells[main].shore
+  if(!x&&!z){x=X(shore)-X(base.r);z=Y(shore)-Y(base.r)}
+  const len=Math.hypot(x,z)||1,u=x/len,v=z/len
+  const y=Math.max(floor.get(p.i),...p.corners.map(v=>heights.get(v)))
+  const pos=(a,b)=>({x:p.x+a*u-b*v,z:p.z+a*v+b*u})
+  function part(a,b,t,w,h,d,color,shape=0,roll=0){
+   const q=pos(a,b)
+   put(shape,q.x,y+t,q.z,w,h,d,color,Math.atan2(-v,u),roll)
+  }
+  return {part,pos,y}
+ }
+ const {part,pos,y}=frame(base)
+ const channel=approach(c,main)
+ const obstructions=new Set()
+ for(const i in c.cells)if(+i!==main&&grid.lots[i])obstructions.add(grid.lots[i].r)
+ // Lay the mole beside the fairway, on the less obstructed side.
+ function reach(side){
+  let end=.48
+  for(let a=.6;a<1.24+Math.min(2.8,(lots.length-1)*.36);a+=.16){
+   const q=pos(a,side*.74)
+   const r=raster(q.x,q.z)
+   if(obstructions.has(r)||channel.some((p,j)=>{
+    const prev=channel[j-1]??p,dx=p.x-prev.x,dz=p.z-prev.z
+    const t=Math.min(1,Math.max(0,((q.x-prev.x)*dx+(q.z-prev.z)*dz)/(dx*dx+dz*dz||1)))
+    return Math.hypot(prev.x+t*dx-q.x,prev.z+t*dz-q.z)<.47
+   }))break
+   if(!water[r]){
+    if(a<1.1)continue
+    break
+   }
+   end=a
+  }
+  return end
+ }
+ const left=reach(-1),right=reach(1),side=left>right?-1:1
+ const length=Math.max(left,right),off=side*(length>.6?.74:.31)
+ const extension=length>.6
+ const tip=extension?length:.41
+ const end=pos(tip,off)
+ const depth=Math.max(.45,y-sample(end.x,end.z)+.23)
+ const apronY=floor.get(main)-y
+ // A high bank needs an abutment all the way down to the water.
+ if(apronY<-.09)part(.31,side*.265,apronY-.14,.265,.17-apronY,.44,granite)
+ if(!extension)part(.35,off,-.29,.44,.37,.49,stone)
+ if(extension){
+  part(.32,side*.45,-.29,.33,.32,.63,granite)
+  part(.32,side*.45,.03,.36,.041,.66,cap)
+  part((length+.21)/2,off,-depth,length-.21,depth+.03,.36,granite)
+  part((length+.21)/2,off,.031,length-.21,.043,.395,cap)
+  part((length+.21)/2,off+side*.16,.074,length-.21,.078,.065,stone)
+  for(let a=.63;a<length-.18;a+=.34){
+   part(a,off-side*.177,-.31,.055,.47,.055,oak,11)
+   part(a,off,.074,.018,.004,.29,granite)
+  }
+ }
+ const tall=.38+.105*Math.min(8,lots.length-1)+.037*Math.min(level,8)
+ const tower=(t,w,h,col,k=6)=>part(tip,off,t,w,h,w,col,k)
+ tower(-depth,.46,depth+.09,granite);tower(.09,.48,.06,cap)
+ tower(.15,.314,tall*.34,plaster);tower(.15+tall*.34,.284,tall*.21,red)
+ tower(.15+tall*.55,.25,tall*.45,plaster)
+ const gallery=.15+tall
+ tower(gallery,.365,.06,iron);tower(gallery+.06,.212,.167,0xffdb78)
+ for(let k=0;k<8;k++){
+  const a=Math.cos(k*Math.PI/4),b=Math.sin(k*Math.PI/4)
+  part(tip+a*.109,off+b*.109,gallery+.06,.014,.18,.014,iron)
+  if(level>2)part(tip+a*.162,off+b*.162,gallery+.054,.014,.093,.014,iron)
+ }
+ tower(gallery+.226,.302,.041,iron);tower(gallery+.267,.284,.14,red,10)
+ tower(gallery+.4,.018,.105,iron)
+ for(let k=0;k<3;k++)part(tip+.138-k*.016,off,.21+k*tall*.27,.036,.084,.047,iron)
+ // Spread the one-off installations over the connected waterfront.
+ const wings=lots.filter(p=>p!==base).sort((a,b)=>Math.hypot(a.x-base.x,a.z-base.z)-Math.hypot(b.x-base.x,b.z-base.z)||a.i-b.i)
+ const order=new Map(wings.map((p,i)=>[p,i]))
+ const crane=wings.find(p=>water[p.r]||dirs.some(d=>water[p.r+d]))??wings[0]
+ const market=wings.find(p=>p!==crane)
+ const office=wings.find(p=>p!==crane&&p!==market)
+ const tanks=wings.find(p=>p!==crane&&p!==market&&p!==office)
+ for(const p of lots){
+  const {part:f,y:top}=frame(p)
+  const min=Math.min(floor.get(p.i),...p.corners.map(v=>heights.get(v)))-.07
+  const mainHall=p===base
+  const plinth=(a,w,d)=>f(a,0,min-top,w,top-min+.027,d,granite)
+  if(p===crane){
+   plinth(-.09,.52,.51)
+   f(-.09,0,.025,.38,.114,.38,iron,6)
+   f(-.09,0,.139,.145,.526,.145,oak)
+   f(.105,0,.68,.83,.067,.095,oak)
+   f(.06,0,.49,.498,.04,.051,oak,0,.78)
+   f(-.247,0,.53,.12,.146,.174,iron)
+   f(.484,0,.334,.014,.35,.014,iron)
+   f(.484,0,.211,.14,.132,.145,oak)
+   continue
+  }
+  if(p===market){
+   plinth(-.053,.61,.78)
+   for(const b of [-.34,0,.34])for(const a of [-.31,.205])f(a,b,.026,.046,.35,.046,iron)
+   for(let k=0;k<9;k++)f(-.053,(k-4)*.099,.367,.704,.159,.1,k%2?plaster:red,4)
+   f(.08,0,.03,.18,.143,.712,oak)
+   for(let k=-2;k<=2;k++)f(.08,k*.134,.173,.157,.035,.119,k%2?0x7ba3a6:0xdfae6b)
+   continue
+  }
+  if(p===tanks){
+   plinth(-.065,.6,.8)
+   for(const b of [-.19,.19]){
+    f(-.065,b,.027,.347,.51,.347,stone,6)
+    for(const t of [.105,.471])f(-.065,b,t,.355,.028,.355,iron,6)
+    f(-.065,b,.535,.37,.119,.37,slate,10)
+   }
+   continue
+  }
+  if(!mainHall&&p!==office&&(water[p.r]||order.get(p)%3===1)){
+   plinth(-.08,.48,.68)
+   for(let k=0;k<4;k++){
+    const a=k%2*.21-.19,b=Math.floor(k/2)*.291-.15
+    f(a,b,.029,.197,.152,.269,oak)
+    f(a,b,.181,.029,.01,.271,stone)
+   }
+   continue
+  }
+  const h=mainHall?.51+.033*Math.min(6,level):p===office?.59:.336
+  plinth(-.145,.552,.807)
+  f(-.145,0,.025,.51,h,.78,mainHall?plaster:stone)
+  f(-.145,0,h+.021,.566,.047,.824,iron)
+  f(-.145,0,h+.068,.596,.215,.853,slate,4)
+  f(-.145,0,h+.266,.047,.034,.876,granite)
+  for(const b of [-.247,0,.247]){
+   f(.117,b,.03,.036,.254,.178,iron)
+   f(.14,b,.28,.045,.036,.216,cap)
+   if(h>.46){
+    f(.12,b,.378,.035,.117,.122,iron)
+    f(.142,b,.369,.029,.138,.013,cap)
    }
   }
-  if(primary&&level>=2){
-   const a=.255,b=-.34,r=.645+Math.min(6,level)*.078
-   const tower=(t,w,h,color,k=6)=>part(a,b,t,w,h,w,color,k)
-   tower(.07,.242,r,ivory)
-   for(const t of [.36,.74])tower(.07+r*t,.248,.084,roof)
-   tower(r+.06,.316,.065,deep);tower(r+.125,.186,.167,0xffdb78)
-   for(const j of [-1,1])for(const k of [-1,1])slab(a+j*.067,b+k*.067,r+.12,.019,.17,.019,deep)
-   tower(r+.292,.29,.16,deep,10);tower(r+.44,.03,.134,wood)
-   slab(a,b+.075,r+.533,.017,.084,.16,roof)
+  for(const b of [-.393,.393]){
+   f(-.145,b,.112,.146,.177,.023,iron)
+   f(-.145,b,.284,.177,.025,.041,cap)
+   f(-.145,b,.106,.018,.18,.039,stone)
+  }
+  if(mainHall||p===office){
+   f(.193,0,.323,.206,.034,.82,iron)
+   for(const b of [-.36,-.122,.122,.36])f(.265,b,.027,.032,.296,.032,cap)
+   if(p===office){
+    f(-.145,0,h+.17,.216,.324,.218,plaster)
+    f(-.025,0,h+.34,.021,.116,.116,iron,6)
+    f(-.145,0,h+.49,.294,.194,.294,slate,1)
+   }else{
+    f(-.145,0,h+.285,.018,.354,.018,iron)
+    f(-.145,.087,h+.535,.023,.093,.17,red)
+   }
   }
  }
 }

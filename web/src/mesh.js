@@ -1,6 +1,6 @@
 // Finite implementation of the construction described in the Sylves tutorial.
 // Doubled axial coordinates identify triangle midpoints across chunk seams.
-import {C,M,N,X,Y,territory} from './land.js'
+import {C,M,N,X,Y,dirs,territory} from './land.js'
 import {centres} from './parcels.js'
 
 const side=2.29, root=Math.sqrt(3)/2, radius=4
@@ -193,6 +193,17 @@ function assemble(camp,faces,hubs,twist){
   const lot={i,x,z,r,corners,neighbors:[-1,-1,-1,-1],edges:[],open:!!site.mask[r]&&!field.water[r]&&!blocked.has(r)}
   // Only soften isolated notches inside the claim. Never open water,
   // a reserved bridge or the outer perimeter to construction.
+  if(!lot.open&&!blocked.has(r)&&!field.water[r]){
+   // The slope filter can leave a thin strip of cliff between the
+   // claim and the sea. Only a port may span that strip.
+   if(dirs.some(d=>field.water[r+d]))lot.bank=inside[r]||dirs.some(d=>{
+    for(let k=1;k<=3;k++){
+     if(field.water[r+k*d])break
+     if(site.mask[r+k*d])return true
+    }
+    return false
+   })
+  }
   if(!lot.open&&inside[r]&&!blocked.has(r)&&!field.water[r]){
    const adjacent=[r-1,r+1,r-N,r+N]
    const h=field.h[r]

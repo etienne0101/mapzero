@@ -211,6 +211,7 @@
  "Mur": "Wall",
  "Désactivé": "Disabled",
  "Case vide": "Empty plot",
+ "Retire d’abord les extrémités pour garder le port relié.": "Remove the outer wings first to keep the harbour connected.",
  "Retire d’abord les ailes du port.": "Remove the port wings first.",
  "Ferme les lignes et attends la fin des traversées.": "Close the routes and wait until crossings finish.",
  "Vise le bord à retirer.": "Select the edge to remove.",

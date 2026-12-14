@@ -1,6 +1,6 @@
 import {terrace} from './roadside.js'
 import {bridgeTypes} from './waterfront.js'
-import {berth,portOf,seaLink,atSea,remaining,wingAt,portMax} from './ports.js'
+import {berth,portOf,seaLink,atSea,remaining,wingAt,portMax,dividesPort} from './ports.js'
 import {exchanges,exportSurplus} from './exchanges.js'
 import {shops,isShop,residences,usableFloors,clearance} from './commerce.js'
 import {work,clearZone} from './zones.js'
@@ -155,6 +155,7 @@ export function build(g,c,i,id,vertical=false,grid,edge){
    }
    return ''
   }
+  if(prev.id==='port'&&prev.h===1&&prev.wing!=null&&grid&&dividesPort(c,grid,i))return 'Retire d’abord les extrémités pour garder le port relié.'
   if(prev.id==='port'&&prev.h===1&&prev.wing==null){
    if(Object.values(c.cells).some(p=>p.wing!=null))return 'Retire d’abord les ailes du port.'
    const a=g.camps.indexOf(c)
@@ -182,7 +183,7 @@ export function build(g,c,i,id,vertical=false,grid,edge){
  if(prev?.zone!=null||id==='monument')return 'Emprise réservée'
  const lots=line?[]:footprint(i,id,vertical)
  for(const j of lots){
-  if(id==='port'&&grid&&c.field.water[grid.lots[j]?.r]&&(prev?.id==='port'||wingAt(c,grid,grid.lots[j])))continue
+  if(id==='port'&&grid&&(grid.lots[j]?.bank||c.field.water[grid.lots[j]?.r])&&(prev?.id==='port'||(portOf(c)==null?berth(c,grid.lots[j]):wingAt(c,grid,grid.lots[j]))))continue
   if(grid?!(grid.lots[j]?.open||grid.lots[j]?.gentle&&(id==='cycleway'||id==='pasture'||terrace(id)||canArch({id}))):!c.site.mask[j]||c.site.bridges.some(b=>b.includes(j))||c.field.water[j])return 'Emprise non constructible'
   if(isStreet(id)&&c.cells[j])return 'Emplacement déjà occupé'
  }

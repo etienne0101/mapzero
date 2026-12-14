@@ -1,3 +1,4 @@
+import {shoreRock,granite} from './coast.js'
 import {overpass,drawOverpass} from './overpass.js'
 import {textiles} from './festoons.js'
 import {pastureRect,pastures,drawPasture} from './pastures.js'
@@ -138,7 +139,7 @@ export function village(root,camp,onBuild,preview=false,tool=()=>({}),play){
  const normals=Int16Array.from(geometry.attributes.normal.array,x=>Math.round(32767*x))
  geometry.setAttribute('normal',new T.BufferAttribute(normals,3,true))
  const terrain=new T.MeshLambertMaterial({vertexColors:true})
- const paint=paving(camp,terrain,grid,scape.id==='desert',scape.biome.water)
+ const paint=paving(camp,terrain,grid,scape.id==='desert',scape.biome.water,scape.coast)
  const ground=tilesFor(grid,geometry,terrain)
  geometry.setIndex(null)
  scene.add(...ground)
@@ -206,7 +207,7 @@ export function village(root,camp,onBuild,preview=false,tool=()=>({}),play){
   const [x,z]=ring[i-1],dx=ring[i][0]-x,dz=ring[i][1]-z,n=Math.ceil(Math.hypot(dx,dz)*2)
   for(let k=0;k<n;k++)for(const t of [k/n,(k+1)/n]){
    const u=x+t*dx,v=z+t*dz
-   if(!field.water[raster(x+(k+.5)*dx/n,z+(k+.5)*dz/n)])lines.push(u,sample(u,v)+.09,v)
+   if(scape.near[raster(x+(k+.5)*dx/n,z+(k+.5)*dz/n)]>1)lines.push(u,sample(u,v)+.09,v)
   }
  }
  const border=new T.LineSegments(new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute(lines,3)),new T.LineBasicMaterial({color:0xffdf8b}))
@@ -309,11 +310,13 @@ export function village(root,camp,onBuild,preview=false,tool=()=>({}),play){
   camera.zoom=.665;camera.updateProjectionMatrix();controls.update();refresh()
  })
  const links=new Set(site.bridges.flat())
- const trees=[]
+ const trees=[],rockSites=new Set()
  if(!preview)for(const lot of grid.lots){
   const {i,r,x,z,corners}=lot
   if(field.water[r]||links.has(r)||Math.hypot(x-X(anchor),z-Y(anchor))<=2)continue
-  const plants=plantsFor(scape,lot,r,rand(i+7),field.h)
+  const rock=!rockSites.has(r)&&shoreRock(scape,camp,r,rand)
+  if(rock)rockSites.add(r)
+  const plants=rock?[rock]:rockSites.has(r)?[]:plantsFor(scape,lot,r,rand(i+7),field.h)
   if(plants.length)trees.push({i,x,z,near:[...new Set(corners.flatMap(v=>v.faces))],plants,tone:soilColor(scape,r,false)})
  }
  // Keep the forest between edits. Only rebuild tiles affected by the
@@ -354,11 +357,12 @@ export function village(root,camp,onBuild,preview=false,tool=()=>({}),play){
    group.userData.coarse=!detailed
    recycle(group)
    for(const {i,near,plants,tone} of list){
-    if(occupied.has(i)||near.some(j=>occupied.get(j)==='boulevard'||occupied.get(j)==='span'))continue
+    if(occupied.has(i)||near.some(j=>occupied.get(j)==='port'||occupied.get(j)==='boulevard'||occupied.get(j)==='span'))continue
     const emit=(shape,x,y,z,w,h,d,color,angle,roll,detail)=>{
      if(detailed||detail==='far')real.add(shape,x,y,z,w,h,d,color,angle,roll,-2-i,detail)
     }
     for(const p of plants){
+     if(p.rock){if(!near.some(j=>occupied.has(j)))granite(emit,p,sample,rand);continue}
      if(p.relief&&p.s>.75&&near.some(j=>occupied.has(j)))continue
      const y=sample(p.x,p.z)
      if(p.species)drawTree(emit,p.species,p.x,y,p.z,p.s,p.seed)
@@ -553,12 +557,19 @@ export function village(root,camp,onBuild,preview=false,tool=()=>({}),play){
     continue
    }
   }
-  active=-1;harbour(camp,grid,sample,put)
+  active=-1
   for(const spot of shelters)shelter(spot)
   const shaded=fabrics(cells)
   const decks=[],tones=[]
   active=-1
   const tone=new T.Color()
+  harbour(camp,grid,sample,put,(a,b,c,color)=>{
+   tone.setHex(color)
+   for(const p of [a,b,c]){
+    decks.push(p.x,p.y,p.z)
+    tones.push(tone.r,tone.g,tone.b)
+   }
+  })
   for(const farm of pastures(grid,camp.cells)){
    drawPasture(farm,grid,sample,put,i=>active=i,(_,a,b,c,color)=>{
     tone.setHex(color)
@@ -701,7 +712,11 @@ export function village(root,camp,onBuild,preview=false,tool=()=>({}),play){
    const hadCourts=courts.length
    courts=courtPlans(grid,display,isStreet)
    const reserved=courts.flatMap(p=>p.lots)
-   shelters=play?.game&&!preview?encampment(play.game,camp,grid,undefined,5,new Set(reserved)):[]
+   const clear=new Set(reserved)
+   if(harbourMain!=null)for(const i in cells)if(cells[i].id==='port'){
+    for(const v of grid.lots[i].corners)for(const j of v.faces)clear.add(j)
+   }
+   shelters=play?.game&&!preview?encampment(play.game,camp,grid,undefined,5,clear):[]
    updateForest({...display,...Object.fromEntries([...shelters.map(s=>s.i),...reserved].map(i=>[i,{id:'shelter'}]))})
    paint.repaint(null,display)
    if(!isZone(change)||hadCourts||courts.length)refreshStreets(display)
