@@ -508,7 +508,7 @@ document.addEventListener('click',async e=>{
  }
 })
 document.addEventListener('keydown',e=>{
- if(!current||dragging||document.querySelector('dialog[open],.studio')||e.target.matches('input,textarea,[contenteditable]'))return
+ if(!current||dragging||document.querySelector('dialog[open],.studio')||e.target.matches('input,select,textarea,[contenteditable]'))return
  if(e.key==='Escape'){
   if(panel){panel=false;render()}
   else if(model.planning())model.refresh()
@@ -516,7 +516,7 @@ document.addEventListener('keydown',e=>{
   return
  }
  const k=e.key.toLowerCase()
- if(!e.altKey&&!e.metaKey&&!e.ctrlKey&&!e.target.matches('select')){
+ if(!e.altKey&&!e.metaKey&&!e.ctrlKey){
   if(k==='r'&&!e.repeat&&g.catalog.quarry.enabled){
    e.preventDefault()
    const why=reason(g,current,'quarry')

@@ -213,7 +213,7 @@ button:focus-visible{outline:2px solid #ffde8c;outline-offset:2px}
 .items button.gold{color:#152b27;background:linear-gradient(#ffdf95,#e6b562);border-color:#f5dc9c}
 .palette .items button small{margin-top:3px;font-size:11px;font-variant-numeric:tabular-nums;opacity:.85}
 .palette.fits button.tool{display:none}
-.inside #dock .hint{order:-1;gap:7px;padding:4px 10px;border-radius:6px;background:#122921da;color:#fff5da;font-size:12px;line-height:1.25;box-shadow:0 2px 5px #1029241a;pointer-events:none}
+.inside #dock .hint{order:-1;gap:7px;padding:4px 10px;border-radius:6px;background:#122921da;color:#fff5da;font-size:12px;line-height:1.25;box-shadow:0 2px 5px #1029241a}
 .inside .hint button{padding:3px 8px;gap:4px;font-size:12px;background:#f1c773;color:#162d27;pointer-events:auto}
 .credit{position:fixed;bottom:-9px;left:calc(50% - 50vw + 5px);font-size:10px;color:#fff9db;text-shadow:0 1px 3px #111;white-space:nowrap}
 .estimate:not(:empty){bottom:158px;padding:7px 12px;font-size:13px}
