@@ -1,0 +1,86 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {initial,build,advance,send,production} from '../src/game.js'
+import {berth,openLine,approach} from '../src/ports.js'
+import {C,ids,X,Y,shape} from '../src/land.js'
+import {townMesh} from '../src/mesh.js'
+import {trafficPlan,gatesFor,position} from '../src/traffic.js'
+
+const field={water:Uint8Array.from(ids,i=>X(i)>7),h:new Float32Array(ids.length),cover:new Uint8Array(ids.length)}
+const site=shape(field,initial().rules)
+const camp=lat=>({center:[5.4,lat],name:'Garrigue',style:'provence',field,site,stock:[36,30,0,0,0],cells:{},books:0,plans:[],pop:6,gridVersion:3})
+const grid=townMesh(camp(43.5))
+const dock=grid.lots.find(l=>Math.abs(l.z)<1&&berth({field},l))
+function pair(){
+ const g=initial()
+ g.camps.push(camp(43.5),camp(43.6))
+ for(const c of g.camps){
+  assert.equal(build(g,c,dock.i,'port',false,grid),'')
+  let l=dock
+  for(const id of ['roman','roman','roman','market']){
+   l=l.neighbors.map(j=>grid.lots[j]).sort((a,b)=>a.x-b.x)[0]
+   c.cells[l.i]={id,h:1}
+  }
+ }
+ assert.equal(openLine(g,0,1),'')
+ return g
+}
+test('carrière provençale disponible dès le premier jour',()=>{
+ const g=initial(),c=camp(43.5)
+ g.camps.push(c)
+ const stone=production(g,c)[1]
+ assert.equal(build(g,c,grid.hubs[0],'quarry',false,grid),'')
+ assert.equal(c.stock[0],28)
+ assert.ok(production(g,c)[1]>stone)
+})
+test('un chenal large atteint le bord de carte, un ruisseau ou bassin fermé ne suffit pas',()=>{
+ for(const [width,limit,allowed] of [[1,73,false],[2,73,false],[3,73,true],[9,30,false],[72,73,true]]){
+  const water=Uint8Array.from(ids,i=>X(i)>0&&X(i)<=width&&Math.abs(Y(i))<limit)
+  assert.equal(!!berth({field:{water}},{r:C,open:true}),allowed)
+ }
+ const g=initial(),c=camp(43.5)
+ assert.ok(build(g,c,grid.hubs[0],'port',false,grid))
+ assert.equal(c.stock[0],36)
+})
+test('voyageurs et fret, une livraison, retour et relais par les rues du port',()=>{
+ const g=pair(),[a,b]=g.camps
+ g.shipping[0].paused=true
+ const ship=n=>send(g,0,1,[4,0,0,0,0],0,'','Bonjour',true,n)
+ assert.equal(ship(3),'')
+ assert.ok(ship(4))
+ assert.equal(a.stock[0],18)
+ assert.ok(build(g,a,dock.i,'remove',false,grid))
+ const flow=c=>trafficPlan(c,grid,g,gatesFor(g,c,grid)).trips.filter(t=>t.sea)
+ const outbound=flow(a)
+ assert.equal(outbound.filter(t=>t.boat).length,1)
+ assert.equal(outbound.filter(t=>!t.boat).length,4)
+ const start=b.stock[0],perDay=production(g,b)[0]
+ advance(g)
+ assert.equal(b.stock[0],start+perDay+4)
+ const incoming=flow(b).filter(t=>t.inbound)
+ const boat=incoming.find(t=>t.boat)
+ assert.equal(boat.visitors,3)
+ const p=position(boat,boat.start+boat.crossing+1)
+ assert.equal(p.x,approach(b,dock.i)[0].x)
+ assert.equal(incoming.filter(t=>!t.boat&&!t.cargo).length,3)
+ const cart=incoming.find(t=>t.cargo)
+ assert.equal(cart.cargo.qty,4)
+ assert.equal(cart.path.length,3)
+ assert.ok(cart.start>boat.start+boat.crossing)
+ assert.ok(flow(b).some(t=>t.boat&&!t.inbound))
+ advance(g)
+ assert.equal(b.stock[0],start+2*perDay+4)
+ assert.equal(g.transit[0].returning,true)
+})
+test('échanges automatiques sans route et traversées maintenues après fermeture',()=>{
+ const g=pair(),[a,b]=g.camps
+ a.stock[0]=200
+ advance(g)
+ const load=g.transit.find(m=>m.a===0)
+ assert.ok(load.sea&&load.goods[0]&&load.visitors)
+ const stock=b.stock[0]
+ g.shipping=[]
+ advance(g)
+ assert.equal(b.stock[0],stock+production(g,b)[0]+load.goods[0])
+ assert.equal(gatesFor(g,b,grid).length,1)
+})

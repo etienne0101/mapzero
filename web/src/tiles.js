@@ -1,0 +1,77 @@
+import {VectorTile} from '@mapbox/vector-tile'
+import {PbfReader} from 'pbf'
+import {ids,N,S,X,Y} from './land.js'
+const cache=new Map()
+export async function json(url){
+ const res=await fetch(url,{signal:AbortSignal.timeout(16000)})
+ if(!res.ok)throw Error('MapTiler indisponible ('+res.status+'). Vérifie la clé et le quota.')
+ return res.json()
+}
+export async function load(template,x,y,dem,z=13){
+ const url=template.replace('{z}',z).replace('{x}',(x+2**z)%2**z).replace('{y}',y)
+ if(cache.has(url))return cache.get(url)
+ const res=await fetch(url,{signal:AbortSignal.timeout(16000)})
+ if(!res.ok)throw Error('Tuile manquante. Impossible de vérifier le site ('+res.status+').')
+ let result
+ if(dem){
+  const im=await createImageBitmap(await res.blob(),{colorSpaceConversion:'none'})
+  const c=new OffscreenCanvas(im.width,im.height).getContext('2d')
+  c.drawImage(im,0,0)
+  result=c.getImageData(0,0,im.width,im.height);im.close()
+ }else result=new VectorTile(new PbfReader(new Uint8Array(await res.arrayBuffer())))
+ cache.set(url,result)
+ if(cache.size>16)cache.delete(cache.keys().next().value)
+ return result
+}
+export async function survey(center,style){
+ const [height,vector]=await Promise.all(['terrain_rgb','maptiler_planet_v4'].map(k=>json(style.sources[k].url)))
+ const lat=center[1]*Math.PI/180, cx=(center[0]+180)/360*8192,cy=(1-Math.asinh(Math.tan(lat))/Math.PI)*4096
+ if(Math.abs(center[1])>79)throw Error('Hors de la zone de relevé disponible.')
+ const scale=40075016.69*Math.cos(lat)/8192/S
+ const h=new Float32Array(N*N),water=new Uint8Array(N*N),cover=water.slice(),ground=water.slice()
+ // Canvases 0-3 keep the original cover (water, wood, rock, sand or
+ // wetland). Canvases 4-9 refine the ground for the natural landscape.
+ const canvases=[0,1,2,3,4,5,6,7,8,9].map(()=>new OffscreenCanvas(N,N).getContext('2d'))
+ const layers={water:[0],waterway:[0],wood:[1],forest:[1],rock:[2],sand:[3],wetland:[3,4],scrub:[5],grass:[6],farmland:[7],ice:[8]}
+ const heightTiles=new Map(), tasks=[]
+ const margin=N/2/scale+.005
+ for(let x=Math.floor(cx-margin);x<=cx+margin;x++)for(let y=Math.floor(cy-margin);y<=cy+margin;y++)tasks.push((async()=>{
+  const [dem,tile]=await Promise.all([load(height.tiles[0],x,y,true),load(vector.tiles[0],x,y,false)])
+  heightTiles.set(x+','+y,dem)
+  for(const [name,targets] of Object.entries(layers)){
+   let layer=tile.layers[name]
+   if(!layer)continue
+   for(let k=0;k<layer.length;k++){
+    const f=layer.feature(k)
+    if(f.properties.intermittent||f.properties.brunnel==='tunnel'||(name==='waterway'&&!['river','stream'].includes(f.properties.class)))continue
+    for(const index of name==='water'&&['ocean','sea','bay','strait'].includes(f.properties.class)?[0,9]:targets){
+    const ctx=canvases[index]
+    ctx.beginPath()
+    for(const line of f.loadGeometry())line.forEach(({x:a,y:b},i)=>ctx[i?'lineTo':'moveTo']((x-cx+a/f.extent)*scale+N/2,(y-cy+b/f.extent)*scale+N/2))
+    if(f.type===3)ctx.fill('evenodd')
+    if(f.type===2){ctx.lineWidth=f.properties.class==='river'?1.6:1.05;ctx.stroke()}
+    }
+   }
+  }
+ })())
+ await Promise.all(tasks)
+ const pixels=canvases.map(c=>c.getImageData(0,0,N,N).data)
+ const size=heightTiles.values().next().value.width
+ function sample(x,y){
+  const t=heightTiles.get(Math.floor(x/size)+','+Math.floor(y/size))
+  const k=(x%size+y%size*size)*4,p=t.data
+  if(!p[k+3])throw Error('Altitude absente sur cette tuile.')
+  return ((p[k]*256+p[k+1])*256+p[k+2])/10-10000
+ }
+ for(const i of ids){
+  const x=(cx+X(i)/scale)*size-.5,y=(cy+Y(i)/scale)*size-.5,a=Math.floor(x),b=Math.floor(y)
+  h[i]=(1-y+b)*((1-x+a)*sample(a,b)+(x-a)*sample(a+1,b))+(y-b)*((1-x+a)*sample(a,b+1)+(x-a)*sample(a+1,b+1))
+  for(let j=0;j<4;j++)if(pixels[j][4*i+3]>85){if(j===0)water[i]=1;else cover[i]=j}
+  // Ground classes, by increasing priority: grass 6, farmland 7,
+  // scrub 5, wood 1, rock 2, sand 3, wetland 4, ice 8. Sea is 9.
+  const on=j=>pixels[j][4*i+3]>85
+  if(water[i])ground[i]=on(9)?9:0
+  else for(const [j,k] of [[6,6],[7,7],[5,5],[1,1],[2,2],[3,3],[4,4],[8,8]])if(on(j))ground[i]=k
+ }
+ return {h,water,cover,ground}
+}

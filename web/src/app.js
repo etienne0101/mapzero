@@ -1,0 +1,402 @@
+import {icon,toolButton,resource} from './hud.js'
+import {isShop} from './commerce.js'
+import {edits} from './history.js'
+import {isZone,gardens,monuments,zoneName,reserve,suggestions,instalment} from './zones.js'
+import {isLine} from './lines.js'
+import {isStreet,widthLabel} from './streets.js'
+import './style.css'
+import {globe} from './world'
+import {survey} from './tiles'
+import {region,options,styles} from './styles.js'
+import {logistics} from './logistics.js'
+import {landscape} from './biomes.js'
+import {shape,overlaps,extendToward} from './land'
+import {initial,migrate,keys,capacity,production,build,reason,advance,population,bounds,applyRules,quoteLine} from './game'
+const $=q=>document.querySelector(q)
+const layer=$('aside'),tools=$('#tools'),dock=$('#dock'),dialog=$('#editor')
+const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
+const num=n=>n.toLocaleString('fr-CA',{maximumFractionDigits:2})
+const labels=['Bois','Pierre','Briques','Fer','Or']
+const glyphs=['♠','⬟','▤','⬢','◆']
+const relays=[['Étang',1.304,47.5833],['Forêt',1.2795,47.578]]
+const island=[1.3165,47.5741]
+const presets=[['Val du Pô',10.32,45.12],['Saint-Laurent',-73.57,45.52],['Nil',31.25,30.05],['Loire',1.33,47.58]]
+const btn=(act,text,cl='',attrs='')=>'<button data-act="'+act+'" class="'+cl+'" '+attrs+'>'+text+'</button>'
+const trial=new URLSearchParams(location.search).has('essai')
+const storage=trial?sessionStorage:localStorage
+const store='mapzero.solo.1'
+const revive=(k,v)=>['mask','water','cover','ground'].includes(k)?Uint8Array.from(v):k==='h'&&Array.isArray(v)?Float32Array.from(v):v
+const g=migrate(JSON.parse(storage.getItem(store)||'null',revive)??initial())
+const local=c=>options(c.code,c.center[1])
+function variants(c){
+ const ids=local(c)
+ return '<label class="local"><small>Architecture · '+esc(c.code||'Locale')+'</small><select id="architecture">'+ids.map(id=>'<option value="'+id+'" '+(id===(c.style||ids[0])?'selected':'')+'>'+styles[id].name+'</option>').join('')+'</select></label>'
+}
+document.addEventListener('change',e=>{
+ if(current&&e.target.id==='architecture'){
+  historyLog.begin();current.style=e.target.value;historyLog.end();model.refresh();model.redraw();save();render()
+ }
+})
+
+let historyLog,dragging=false
+let tab='buildings',variant='vegetable',panel=false,linear=false,folded=false
+const categories={buildings:'Bâtir',ways:'Voirie',shops:'Commerces',garden:'Jardins',monument:'Monuments'}
+const shortcuts=Object.keys(categories)
+const lastTool={}
+function navigate(){
+ folded=true;selected='nav';model.refresh();render()
+}
+function undo(redo=false){
+ model.refresh()
+ if(historyLog.move(redo)){model.redraw();render();save();say(redo?'Modification rétablie':'Modification annulée')}
+ else say(redo?'Rien à rétablir':'Aucune modification à annuler aujourd’hui')
+}
+const inTab=(id,group=tab)=>group==='shops'?isShop(id):group==='ways'?isStreet(id)||id==='wall':group==='buildings'?!isShop(id)&&!isStreet(id)&&!isZone(id)&&id!=='wall':group===id
+function matching(c){
+ return suggestions(c.code,c.style||local(c)[0])
+}
+function projects(c){
+ const active=Object.values(c.zones??{}).filter(z=>z.done<z.days)
+ if(!active.length)return ''
+ return '<section class="works"><small>Chantiers · '+active.length+'</small>'+active.map(z=>{
+  const due=instalment(z)
+  const need=due.map((v,j)=>v>c.stock[j]?(v-c.stock[j])+' '+labels[j].toLowerCase():'').filter(Boolean)
+  return '<div><b>'+zoneName(z)+'</b> '+z.done+' / '+z.days+' j</div><progress max="'+z.days+'" value="'+z.done+'"></progress>'+(need.length?'<small class="error">Manque '+need.join(', ')+'</small>':'')
+ }).join('')+'</section>'
+}
+function toolbar(c){
+ const category=Object.entries(categories).map(([id,label],j)=>btn(id,icon(id)+'<span>'+label+'</span><kbd>'+(j+1)+'</kbd>',!folded&&tab===id&&selected!=='remove'?'chosen':'','title="'+label+' · '+(j+1)+'" aria-label="'+label+'"')).join('')
+ const crossing=selected==='bridge'||selected==='quay'
+ const ordinary=isStreet(selected)&&!isLine(selected)&&!crossing
+ const hint=crossing?(selected==='bridge'?'Pont · Clique sur deux rives opposées':'Quai · Choisis deux points le long de la rive'):selected==='port'?'Port · Choisis une rive puis relie le quai à une rue':selected==='quarry'?'Carrière · Clique sur une case libre pour extraire de la pierre':isLine(selected)||ordinary&&linear?'A puis B · Maj au dernier clic pour continuer':isZone(selected)?'Deux coins opposés · Clic droit pour annuler':selected==='remove'?'Cliquer ou glisser pour effacer':tab==='shops'?'Gauche · Agrandir   /   Maison pour un logement   /   Droit · Retirer':ordinary?'Glisser pour tracer · Clic droit pour effacer':'Gauche · Bâtir ou surélever   /   Droit · Creuser ou retirer'
+ const mode=ordinary?btn('mode',icon(linear?'free':'route',15)+(linear?'Tracé libre':'Point à point'),'mode','title="Changer de tracé · X"'):''
+ const action=toolButton('nav','Explorer · Échap','nav',folded?'chosen':'')+toolButton('undo','Annuler · ⌘ Z')+toolButton('redo','Rétablir · ⌘ Y')
+ let items=''
+ if(isZone(tab)){
+  const names=tab==='garden'?gardens:monuments
+  const choices=tab==='garden'?[]:matching(c)
+  const b=g.catalog[tab],why=reason(g,c,tab)
+  for(const id of new Set([...choices,...Object.keys(names)])){
+   const local=choices.includes(id)
+   const note=esc(why)||((local?'★ ':'')+costMarkup(b)+' / case')
+   items+=btn('variant:'+id,esc(names[id])+'<small>'+note+'</small>',selected===tab&&variant===id?'gold':local?'match':'',why?'disabled':'')
+  }
+ }else for(const [id,b] of Object.entries(g.catalog)){
+  if(!b.enabled||!inTab(id))continue
+  const why=reason(g,c,id)
+  const sample=tab==='ways'?'<i class="pave '+id+'"></i>':''
+  const width=id==='wall'?'1 bord':isStreet(id)?widthLabel(id):''
+  items+=btn('choose:'+id,sample+'<strong>'+esc(b.name)+'</strong>'+'<small>'+(why?'◇ '+esc(why):(width?width+' · ':'')+costMarkup(b))+'</small>',id===selected?'gold':'',why?'disabled':id==='quarry'?'title="Carrière · R"':'')
+ }
+ const palette=folded?'':'<div class="palette">'+toolButton('prev','Outils précédents')+'<div class="items">'+items+'</div>'+toolButton('more','Outils suivants')+'</div>'
+ return palette+'<div class="belt"><div class="edit">'+action+'</div><div class="switch">'+category+'</div>'+toolButton('choose:remove','Gomme · G','remove',selected==='remove'?'chosen':'')+'</div>'+(folded?'':'<div class="hint">'+mode+hint+'</div>')+'<small class="credit">© MapTiler · © OpenStreetMap contributors</small>'
+}
+let world,current=null,model,proposal,busy=false,request=0,zoom=1,selected='home',notice
+function say(text){clearTimeout(notice);$('#message').textContent=text;notice=setTimeout(()=>$('#message').textContent='',4600)}
+function save(){
+ try{storage.setItem(store,JSON.stringify(g,(k,v)=>ArrayBuffer.isView(v)?Array.from(v,x=>Math.round(x*10)/10):v))}
+ catch{say('Stockage local saturé. Les dernières modifications ne sont pas sauvegardées.')}
+}
+function totals(){
+ const income=keys.map(()=>0)
+ const camps=current?[current]:g.camps
+ const stock=camps.length?keys.map((_,j)=>camps.reduce((n,c)=>n+c.stock[j],0)):g.stock
+ camps.forEach(c=>production(g,c).forEach((v,j)=>income[j]+=v))
+ $('#stock').title=current?'Réserves de '+current.name:'Total des réserves'
+ $('#stock').innerHTML=stock.map((v,j)=>'<div title="'+labels[j]+' · +'+income[j]+' par jour"><em>'+resource(j)+'</em><span>'+labels[j]+'</span><b>'+v+'</b><small>+'+income[j]+'</small></div>').join('')
+}
+const info=(name,value)=>'<div class="row"><span>'+name+'</span><b>'+value+'</b></div>'
+function render(){
+ const savedTab=dock.querySelector('.switch')?.scrollLeft||0
+ const savedScroll=dock.querySelector('.items')?.scrollLeft||0
+ totals()
+ $('#map').hidden=!!current
+ $('#village').hidden=!current
+ document.body.classList.toggle('inside',!!current)
+ const count=g.camps.length
+ const needed=count&&!g.expandFree?Math.max(0,g.rules.expand-population(g)):0
+ const day='<div class="day">Jour '+g.day+btn('next','Jour suivant  →','gold')+'</div>'
+ if(current){
+  const c=current
+  const works=projects(c)
+  const active=g.camps.indexOf(c)
+  const nearby=[...new Set([...g.roads,...(g.shipping??[])].flatMap(r=>r.a===active?[r.b]:r.b===active?[r.a]:[]))]
+  const switches=nearby.map(i=>btn('camp:'+i,'Rejoindre '+esc(g.camps[i].name)+' ↗','full')).join('')
+  const identity=btn('campPanel','<b>'+esc(c.name)+'</b>'+icon('down',14)+'<small>'+icon('people',14)+c.pop+' / '+capacity(g,c)+(works?' · Travaux en cours':'')+'</small>','identity','aria-expanded="'+panel+'"')
+  layer.innerHTML='<div class="campbar">'+toolButton('back','Retour au globe')+identity+'</div><div class="camp-actions">'+btn('post',icon('post',16)+' Routes, ports et poste')+btn('studio',icon('studio',16)+' Atelier')+'</div>'+(panel?'<div class="sheet"><p>'+landscape(c).name+' · '+c.site.region+' · '+num(c.site.area)+' km²</p>'+info('Habitants',c.pop+' / '+capacity(g,c))+info('Ponts · Livres',c.site.bridges.length+' · '+c.books)+variants(c)+btn('expand','Agrandir · +0,20 km²　◆ '+g.rules.goldCost,'full')+switches+works+'</div>':'')
+  tools.innerHTML='<div class="sun">'+icon('day',21)+'<b>Jour '+g.day+'</b>'+btn('next','Jour suivant '+icon('more',15),'gold','title="Jour suivant" aria-label="Jour suivant"')+'</div><div class="camera">'+toolButton('focus','Recentrer · C')+toolButton('district','Quartier suivant · Q')+toolButton('overview','Territoire · T')+'<hr>'+toolButton('plus','Zoom avant · +')+toolButton('minus','Zoom arrière · −')+'<hr>'+toolButton('left','Tourner à gauche · A')+toolButton('right','Tourner à droite · D')+'</div>'
+  dock.innerHTML=toolbar(c)
+  document.body.classList.toggle('explore',folded)
+  const row=dock.querySelector('.items')
+  if(row){
+   row.scrollLeft=savedScroll
+   if(row.scrollWidth<=row.clientWidth+1)row.parentElement.classList.add('fits')
+  }
+  dock.querySelector('.switch').scrollLeft=savedTab
+  return
+ }
+ document.body.classList.remove('explore')
+ dock.innerHTML=''
+ tools.innerHTML=btn('studio','Atelier')+btn('globe','◎ Terre')+btn('slope','△ Relief')+btn('contours','≋ Courbes')
+ const camps=g.camps.map((c,i)=>btn('camp:'+i,esc(c.name)+'<span>'+c.pop+' hab.  ↗</span>','camp')).join('')
+ let block='<small class="kicker">ATLAS TERRESTRE　 /　 SOLO</small><h1>'+(count?'Mes camps':'Premier camp')+'</h1>'+camps
+ if(busy)block+='<p>'+esc(busy)+'</p>'
+ else if(proposal){
+  const {site,center}=proposal
+  block+='<h2>Site proposé</h2><p>'+center[1].toFixed(4)+'° · '+center[0].toFixed(4)+'°</p>'
+  if(proposal.owner){
+   block+='<p>Clique sur la carte du côté à agrandir. Chaque clic déplace l’aperçu.</p>'
+   if(!site){layer.innerHTML=block+'<p>'+esc(proposal.error||'')+'</p>'+btn('return','Annuler','sub');return}
+   for(const r of proposal.links)block+=info('Raccord',esc(g.camps[r.b].name))
+   block+=info('Surface après extension',num(site.area)+' km²')+info('Or disponible',proposal.owner.stock[4])+btn('buy','Agrandir · '+g.rules.goldCost+' or','gold full',proposal.owner.stock[4]<g.rules.goldCost?'disabled':'')+btn('return','Annuler','sub')
+   layer.innerHTML=block;return
+  }
+  if(site)block+=info('Surface utile',num(site.area)+' km²')+info('Architecture',styles[local(proposal)[0]].name)+info('Milieu',site.region)+info('Paysage',landscape(proposal).name)+info('Altitude',Math.round(site.min)+' – '+Math.round(site.max)+' m')+info('Pente moyenne',num(site.slope)+' %')+info('Ponts automatiques',site.bridges.length)+'<input id="name" maxlength="27" aria-label="Nom du camp" value="Camp '+(count+1)+'">'+btn('found','Établir le camp  →','gold full',needed?'disabled':'')
+  else block+='<p class="error">'+esc(proposal.error)+'</p>'
+  block+=btn('cancel','Autre emplacement','sub')
+ }else{
+  block+='<p>'+(zoom<0?'Accès MapTiler refusé. Vérifie la clé et les domaines autorisés.':zoom<10.5?'Clique sur le globe pour te rapprocher, ou explore une région ci-dessous.':'Clique sur une terre pour tracer une zone d’environ '+num(g.rules.area)+' km².')+'</p>'
+  block+='<div class="regions">'+presets.map(([name],i)=>btn('preset:'+i,name+' ↗')).join('')+'</div>'+btn('island','Île de Loire · site à deux bras','full')+'<div class="relays"><small>Deux sites proches pour essayer la poste</small><div class="regions">'+relays.map(([name],i)=>btn('relay:'+i,name+' ↗')).join('')+'</div></div>'
+ }
+ if(needed)block+='<p>Encore '+needed+' habitants pour fonder un autre camp.</p>'
+ if(count)block+=day
+ layer.innerHTML=block
+}
+function costMarkup(b){
+ return b.cost.map((v,j)=>v?'<span class="cost" title="'+labels[j]+'">'+resource(j)+v+'</span>':'').join('')||'Gratuit'
+}
+function price(b){return b.cost.map((v,j)=>v?glyphs[j]+v:'').filter(Boolean).join('  ')||'Gratuit'}
+async function pick(center,style){
+ if(proposal?.owner){
+  const {owner}=proposal
+  try{
+   const {site,links}=extendToward(owner,g.camps,g.rules,center)
+   proposal={owner,site,links,center:owner.center}
+   world.show(site,owner.center)
+  }catch(error){proposal={owner,center:owner.center,error:error.message};world.show(owner.site,owner.center)}
+  render();return
+ }
+ const token=++request
+ proposal=null;world.show();busy='Lecture des altitudes et des rives…';render()
+ try{
+  const [field,code]=await Promise.all([survey(center,style),region(center)])
+  if(request!==token)return
+  const site=shape(field,g.rules)
+  if(g.camps.some(c=>overlaps(center,site,c)))throw Error('Cette zone empiète sur un autre camp.')
+  proposal={site,center,field,code}
+  world.show(site,center)
+  world.map.easeTo({center,zoom:14,duration:750})
+ }catch(e){if(token===request)proposal={center,error:e.message}}
+ finally{if(token===request){busy=false;render()}}
+}
+async function enter(c){
+ request++;proposal=null;busy=false
+ const token=request
+ busy='Préparation du terrain…';render()
+ const [{village},code]=await Promise.all([import('./village'),c.code||region(c.center)])
+ if(token!==request)return
+ c.code=code;busy=false
+ current=c;panel=false;folded=false;selected='home';tab='buildings';historyLog=edits(c);dragging=false;render()
+ function modify(i,grid,edge,plan,erase=false){
+  if(plan){
+   const error=(isLine(selected)||isStreet(selected))?quoteLine(g,c,selected,plan,true).error:reason(g,c,selected)||reserve(c,plan)
+   if(error){say(error);return false}
+   save();render();model.redraw(selected)
+   if(isZone(selected))say(zoneName(plan)+' · Chantier lancé pour '+plan.days+' jours de travail')
+   return true
+  }
+  const existing=Array.isArray(i)?null:c.cells[i]
+  const action=erase?'remove':selected
+  const zone=c.zones?.[existing?.zone]
+  if(action==='remove'&&zone&&!confirm('Retirer toute la zone « '+zoneName(zone)+' » ('+zone.lots.length+' cases) sans remboursement ?'))return false
+  let changed=false
+  for(const j of Array.isArray(i)?i:[i]){
+   const error=j<0?'Hors du périmètre.':build(g,c,j,action,false,grid,edge)
+   if(error){say(error);break}
+   changed=true
+  }
+  if(changed&&action==='port')say('Port niveau '+c.cells[i].h+' · Relie-le à une rue puis ouvre Routes, ports et poste.')
+  if(changed){if(!dragging){save();render()}model.redraw(action)}
+  return changed
+ }
+ model=village($('#village'),c,(...args)=>{
+  if(!dragging)historyLog.begin()
+  const result=modify(...args)
+  if(!dragging)historyLog.end()
+  return result
+ },false,()=>({id:selected,kind:variant,linear,unit:g.catalog[selected]?.cost,price,quote:plan=>quoteLine(g,c,selected,plan)}),{
+  game:g,save,
+  begin(){historyLog.begin();dragging=true},
+  end(){historyLog.end();dragging=false;save();render()}
+ })
+}
+function cancel(){
+ request++;proposal=null;busy=false;world?.show();render()
+}
+document.addEventListener('click',async e=>{
+ const action=e.target.closest('[data-act]')?.dataset.act
+ if(!action)return
+ const [kind,id]=action.split(':')
+ switch(kind){
+ case 'campPanel':panel=!panel;render();break
+ case 'mode':linear=!linear;model.refresh();render();break
+ case 'undo':case 'redo':undo(kind==='redo');break
+ case 'nav':navigate();break
+ case 'plus':case 'minus':case 'left':case 'right':model.cameraStep(kind);break
+ case 'prev':case 'more':{
+  const row=dock.querySelector('.items')
+  row.scrollBy({left:(kind==='prev'?-1:1)*row.clientWidth*.77,behavior:'smooth'})
+  break
+ }
+ case 'studio':{
+  const {workshop}=await import('./workshop.js')
+  return workshop(current?.style||(current?local(current)[0]:'alsace'))}
+ case 'camp':if(current){model.dispose();current=null}world?.show();return enter(g.camps[id])
+ case 'relay':if(world){
+  const point=relays[id].slice(1)
+  world.map.jumpTo({center:point,zoom:13,pitch:0})
+  pick(point,world.style)
+ }break
+ case 'island':if(world){world.map.jumpTo({center:island,zoom:13,pitch:18});pick(island,world.style)}break
+ case 'preset':cancel();world?.map.flyTo({center:presets[id].slice(1),zoom:12.5,pitch:20,duration:1500});break
+ case 'globe':cancel();world?.map.flyTo({zoom:world.opening,pitch:0,bearing:0,duration:1350});break
+ case 'slope':if(world)world.map.easeTo({pitch:world.map.getPitch()>30?0:54,zoom:Math.max(9,world.map.getZoom())});break
+ case 'contours':if(world)for(const k of ['Contour','Contour index'])world.map.setLayoutProperty(k,'visibility',world.map.getLayoutProperty(k,'visibility')==='none'?'visible':'none');break
+ case 'cancel':cancel();break
+ case 'found':{
+  if(!proposal?.site||busy||proposal.owner)return
+  const camp={...proposal,stock:g.camps.length?initial().stock:[...g.stock],books:0,plans:[],pop:g.rules.settlers,cells:{},name:$('#name').value.trim()||'Camp '+(g.camps.length+1)}
+  g.camps.push(camp);world.pins(g.camps);save();await enter(camp);break}
+ case 'next':{
+  const due=g.mail.filter(m=>!m.received&&m.due===g.day+1)
+  advance(g)
+  if(current){
+   model.refresh()
+   historyLog.clear();model.redraw('day')
+  }
+  save();render()
+  if(due.length)say('Courrier livré à '+[...new Set(due.map(m=>g.camps[m.b].name))].join(', '))
+  break}
+ case 'post':return logistics(g,world,current,{esc,num,commit(){historyLog.clear();model.refresh();model.redraw('post');save();render()}})
+ case 'expand':{
+  try{
+   const owner=current,site=owner.site
+   model.dispose();current=null
+   proposal={owner,center:owner.center}
+   render();world.map.resize();world.map.jumpTo({center:owner.center,zoom:14,pitch:0})
+   world.show(site,owner.center)
+  }catch(error){say(error.message)}
+  break}
+ case 'buy':{
+  const {owner,site}=proposal
+  if(owner.stock[4]<g.rules.goldCost||g.camps.some(c=>c!==owner&&overlaps(owner.center,site,c)))return
+  owner.stock[4]-=g.rules.goldCost;owner.site=site
+  for(const r of proposal.links)if(!g.roads.some(t=>t.a===r.a&&t.b===r.b||t.a===r.b&&t.b===r.a))g.roads.push(r)
+  world.pins(g.camps,g.roads,g.shipping);save()
+  world.show();await enter(owner);say('Territoire agrandi de 0,20 km²');break}
+ case 'return':world.show();return enter(proposal.owner)
+
+ case 'back':const last=g.camps.indexOf(current);model.dispose();current=null;cancel();world?.map.resize()
+  const routes=[...g.roads,...(g.shipping??[]).filter(r=>r.path)]
+  if(world&&routes.length){
+   const paths=routes.filter(r=>r.a===last||r.b===last).flatMap(r=>r.path)
+   if(paths.length){
+    const ends=routes.filter(r=>r.a===last||r.b===last).flatMap(r=>[g.camps[r.a].center,g.camps[r.b].center])
+    const points=paths.concat(ends)
+    const xs=points.map(p=>p[0]),ys=points.map(p=>p[1])
+    world.map.stop()
+    world.map.fitBounds([[Math.min(...xs),Math.min(...ys)],[Math.max(...xs),Math.max(...ys)]],{padding:100,maxZoom:14,bearing:0,pitch:0,duration:0})
+   }
+  }
+  break
+ case 'ways':case 'shops':case 'buildings':case 'garden':case 'monument':{
+  if(tab===kind&&!folded&&selected!=='remove'){navigate();break}
+  folded=false;tab=kind
+  const old=lastTool[tab]
+  selected=old&&g.catalog[old]?.enabled&&!reason(g,current,old)?old:Object.keys(g.catalog).find(k=>g.catalog[k].enabled&&inTab(k)&&!reason(g,current,k))||'remove'
+  if(isZone(tab))variant=old||(tab==='garden'?'vegetable':matching(current)[0])
+  render()
+  const row=dock.querySelector('.items')
+  row.scrollLeft=0
+  row.querySelector('.gold')?.scrollIntoView({block:'nearest',inline:'nearest'})
+  dock.querySelector('.chosen')?.scrollIntoView({block:'nearest',inline:'nearest'})
+  model.refresh();break}
+ case 'variant':lastTool[tab]=variant=id;selected=tab;render();model.refresh();break
+ case 'choose':
+  folded=false;selected=id
+  if(id!=='remove')lastTool[tab]=id
+  render();model.refresh()
+  if(id==='port')say(model.coast())
+  break
+ case 'district':say('Centre de quartier '+model.district());break
+ case 'overview':model.focus(true);break
+ case 'focus':model.focus();break
+ }
+})
+document.addEventListener('keydown',e=>{
+ if(!current||dragging||document.querySelector('dialog[open],.studio')||e.target.matches('input,textarea,[contenteditable]'))return
+ if(e.key==='Escape'){
+  if(panel){panel=false;render()}
+  else if(model.planning())model.refresh()
+  else navigate()
+  return
+ }
+ const k=e.key.toLowerCase()
+ if(!e.altKey&&!e.metaKey&&!e.ctrlKey&&!e.target.matches('select')){
+  if(k==='r'&&!e.repeat&&g.catalog.quarry.enabled){
+   e.preventDefault()
+   const why=reason(g,current,'quarry')
+   if(why)return say('Carrière · '+why)
+   tab='buildings';folded=false;render()
+   const quarry=dock.querySelector('[data-act="choose:quarry"]')
+   quarry.click()
+   dock.querySelector('.items .gold').scrollIntoView({block:'nearest',inline:'nearest'})
+   return
+  }
+  const action=shortcuts[Number(k)-1]||({c:'focus',t:'overview',q:'district',a:'left',d:'right','+':'plus','=':'plus','-':'minus',g:'choose:remove',x:'mode'})[k]
+  if(action&&!e.repeat){e.preventDefault();document.querySelector('[data-act="'+action+'"]')?.click()}
+  if(k==='f'||k==='p')if(!e.repeat)document.querySelector('#village '+(k==='f'?'.density':'.run'))?.click()
+ }
+ if((e.metaKey||e.ctrlKey)&&['z','y'].includes(k)){
+  e.preventDefault()
+  undo(k==='y'||e.shiftKey)
+ }
+})
+function input(name,v,min=0,max=9999,step=1){
+ return '<input name="'+name+'" type="number" required value="'+v+'" min="'+min+'" max="'+max+'" step="'+step+'">'
+}
+function check(name,v){return '<input name="'+name+'" type="checkbox" '+(v?'checked':'')+'>'}
+dock.addEventListener('wheel',e=>{
+ const row=dock.querySelector('.items')
+ if(row&&Math.abs(e.deltaY)>Math.abs(e.deltaX)){row.scrollLeft+=e.deltaY;e.preventDefault()}
+},{passive:false})
+$('#admin').onclick=()=>{
+ const list=Object.entries(g.catalog)
+ const reserves=g.camps.length?g.camps:[{stock:g.stock,name:'Départ'}]
+ dialog.innerHTML='<form><header><div><small class="kicker">ÉDITEUR LOCAL</small><h1>Super admin</h1></div><button type="button" id="close">Fermer</button></header><section><h2>Territoires et population</h2><p>Les limites géographiques et la population de départ concernent les prochains camps.</p><div class="grid">'+Object.entries(bounds).map(([id,[label,...args]])=>'<label>'+label+input(id,g.rules[id],...args)+'</label>').join('')+'</div><p><label>'+check('expandFree',g.expandFree)+' Autoriser les nouveaux camps sans condition</label></p><h2>Réserves locales</h2>'+reserves.map((c,i)=>'<h3>'+esc(c.name)+'</h3><div class="grid">'+keys.map((k,j)=>'<label>'+k+input('stock'+i+'-'+j,c.stock[j],0,1e9)+'</label>').join('')+(g.camps.length?'<label>Livres'+input('books'+i,c.books,0,1e9)+'</label>':'')+'</div>').join('')+'<h2>Rendements régionaux</h2><p>Multiplicateurs appliqués à chaque journée de production.</p><table><tr><th>Région</th>'+keys.map(k=>'<th>'+k+'</th>').join('')+'</tr>'+Object.entries(g.rates).map(([r,values])=>'<tr><th>'+r+'</th>'+values.map((v,j)=>'<td>'+input(r+j,v,0,10,.05)+'</td>').join('')+'</tr>').join('')+'</table><h2>Catalogue de construction</h2><p>Libre ignore les prérequis, mais conserve les coûts. Les cinq colonnes de ressources indiquent le coût par étage. Le rendement est exprimé par jour, avant modulation régionale.</p><table><tr><th>Nom</th><th>Actif</th><th>Libre</th><th>Hab.</th><th>Prérequis</th>'+keys.map(k=>'<th>'+k+'</th>').join('')+'<th>Rendement</th></tr>'+list.map(([id,b])=>'<tr><td><input name="'+id+'" maxlength="25" required value="'+esc(b.name)+'"></td><td>'+check(id+'en',b.enabled)+'</td><td>'+check(id+'open',b.open)+'</td><td>'+input(id+'pop',b.pop)+'</td><td><select name="'+id+'req"><option value="">Aucun</option>'+list.filter(([k])=>k!==id).map(([k,item])=>'<option value="'+k+'" '+(b.requires===k?'selected':'')+'>'+esc(item.name)+'</option>').join('')+'</select></td>'+b.cost.map((v,j)=>'<td>'+input(id+j,v)+'</td>').join('')+'<td>'+(b.yielding?input(id+'rate',b.yielding[1])+' '+keys[b.yielding[0]]:'—')+'</td></tr>').join('')+'</table></section><footer><span></span><button class="gold">Enregistrer les règles</button></footer></form>'
+ $('#close').onclick=()=>dialog.close()
+ dialog.querySelector('form').onsubmit=e=>{
+  e.preventDefault()
+  const f=new FormData(e.target),draft=initial()
+  for(const k of Object.keys(bounds))draft.rules[k]=Number(f.get(k))
+  draft.stock=g.camps.length?g.stock:keys.map((_,j)=>+f.get('stock0-'+j))
+  draft.expandFree=f.has('expandFree')
+  for(const [r,v] of Object.entries(draft.rates))draft.rates[r]=v.map((_,j)=>+f.get(r+j))
+  for(const [id,b] of Object.entries(draft.catalog)){
+   Object.assign(b,{name:f.get(id).trim()||b.name,enabled:f.has(id+'en'),open:f.has(id+'open'),pop:+f.get(id+'pop'),requires:f.get(id+'req'),cost:b.cost.map((_,j)=>+f.get(id+j))})
+   if(b.yielding)b.yielding[1]=+f.get(id+'rate')
+  }
+  const error=applyRules(g,draft)
+  if(error){dialog.querySelector('footer span').textContent=error;return}
+  g.camps.forEach((c,i)=>{
+   c.stock=keys.map((_,j)=>+f.get('stock'+i+'-'+j))
+   c.books=+f.get('books'+i)
+  })
+  if(!folded&&!g.catalog[selected]?.enabled)selected=Object.keys(g.catalog).find(id=>g.catalog[id].enabled&&inTab(id))||"remove"
+  if(current){historyLog.clear();model.refresh();model.redraw()}
+  save();dialog.close();cancel();say('Règles enregistrées')
+ }
+ dialog.showModal()
+}
+render()
+globe(pick,z=>{zoom=z;if(!current&&!proposal)render()},i=>{world?.show();return enter(g.camps[i])}).then(w=>{world=w;w.pins(g.camps,g.roads,g.shipping)}).catch(err=>{busy='Globe indisponible · '+err.message;render()})

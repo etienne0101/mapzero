@@ -1,0 +1,55 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {shape,outline,X,N,C,ids} from '../src/land.js'
+import {initial,defaults,advance,build,reason,validate} from '../src/game.js'
+function field(water=()=>0,h=()=>15){
+ return {water:Uint8Array.from(ids,water),cover:new Uint8Array(N*N),h:Float32Array.from(ids,h)}
+}
+test('plaine octogonale',()=>{
+ const s=shape(field(),defaults)
+ assert.ok(Math.abs(s.area-1)<.01)
+ assert.equal(s.mask[C+40],1);assert.equal(s.mask[C+40*N+40],0)
+ const lines=outline(s,[10,45]);assert.equal(lines.length,1)
+ assert.deepEqual(lines[0][0],lines[0].at(-1))
+})
+test('pente forte et pleine mer',()=>{
+ assert.throws(()=>shape(field(()=>1),defaults))
+ assert.throws(()=>shape(field(()=>0,i=>X(i)*5),defaults))
+})
+test('une rive, aucun pont',()=>{
+ const s=shape(field(i=>Math.abs(X(i))<3),defaults)
+ assert.equal(s.bridges.length,0)
+ assert.ok(ids.filter(i=>s.mask[i]).every(i=>X(i)*X(s.anchor)>0))
+})
+test('deux bras, deux ponts',()=>{
+ const s=shape(field(i=>Math.abs(Math.abs(X(i))-9)<2),defaults)
+ assert.equal(s.bridges.length,2)
+ assert.ok(s.bridges.flat().every(i=>s.mask[i]))
+})
+test('progression et économie',()=>{
+ const g=initial(),f=field(),c={field:f,site:shape(f,defaults),cells:{},pop:6}
+ g.camps.push(c)
+ assert.ok(reason(g,c,'kiln'));assert.equal(build(g,c,C,'home'),'')
+ assert.deepEqual(g.stock,[30,27,0,0,0])
+ build(g,c,C+1,'quarry');advance(g);advance(g)
+ assert.equal(c.pop,10);assert.equal(reason(g,c,'kiln'),'')
+ assert.equal(build(g,c,C+2,'kiln'),'');advance(g);assert.ok(g.stock[2]>0)
+ assert.ok(reason(g,c,'college'));g.catalog.college.open=true;assert.equal(reason(g,c,'college'),'')
+ assert.ok(build(g,c,C+3,'college'));g.catalog.home.requires='home';assert.ok(validate(g))
+})
+import {applyRules} from '../src/game.js'
+import {overlaps} from '../src/land.js'
+test('admin préserve la journée et les camps, rejette les cycles',()=>{
+ const game=initial(),draft=initial()
+ game.day=19;game.camps.push({name:'Loire'})
+ draft.catalog.iron.open=true
+ assert.equal(applyRules(game,draft),'')
+ assert.equal(game.day,19);assert.equal(game.camps[0].name,'Loire');assert.equal(game.catalog.iron.open,true)
+ const invalid=initial();invalid.catalog.saw.requires='iron';invalid.catalog.quarry.requires='saw'
+ assert.ok(applyRules(game,invalid));assert.equal(game.catalog.iron.open,true)
+})
+test('deux territoires ne peuvent pas se recouvrir',()=>{
+ const site=shape(field(),defaults),camp={site,center:[1,47]}
+ assert.ok(overlaps([1.001,47],site,camp))
+ assert.equal(overlaps([1.04,47],site,camp),false)
+})

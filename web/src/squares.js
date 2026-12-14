@@ -1,0 +1,104 @@
+import {shops} from './commerce.js'
+import {isStreet} from './streets.js'
+
+// A shared interior corner means a street is at least two lots wide.
+// This also handles L-shaped squares without filling ordinary crossroads.
+export function square(grid,cells,i){
+ const id=cells[i]?.id
+ return ['roman','avenue','pedestrian'].includes(id)&&grid.lots[i].corners.some(v=>
+  v.faces.length===4&&v.faces.every(j=>cells[j]?.id===id))
+}
+export function offset(side,a,b){
+ const u=[1,0,-1,0][side],v=[0,1,0,-1][side]
+ return [b*u+a*v,b*v-a*u]
+}
+export function furniture(grid,cells,i){
+ const {neighbors}=grid.lots[i],id=cells[i].id
+ const plaza=square(grid,cells,i),items=[]
+ const sides=[0,1,2,3].filter(s=>!isStreet(cells[neighbors[s]]?.id))
+ const vacant=[]
+ for(const side of sides){
+  const neighbor=cells[neighbors[side]]
+  if(neighbor?.porch!=null)continue
+  const shop=shops[neighbor?.id]
+  if(shop?.terrace){
+   for(const a of [-.21,.21])items.push({type:'table',side,a,b:.292,color:shop.color})
+  }else if(!shop)vacant.push(side)
+ }
+ // Interior promenades can be bordered entirely by other paving.
+ if(plaza&&id==='avenue'&&!vacant.length&&i%2===0){
+  const side=[0,1,2,3].find(s=>!sides.includes(s))
+  if(side!=null)items.push({type:'tree',side,a:.28,b:.32})
+ }
+ if(vacant.length){
+  const side=vacant[i%vacant.length]
+  const add=(type,a,b)=>items.push({type,side,a,b})
+  if(id==='boulevard'?(grid.lots[i].col+grid.lots[i].row)%3===1:id!=='path'||i%3===0)add('bench',-.136,.329)
+  if(plaza||id==='pedestrian'||id==='avenue'&&i%3===0)add('lamp',.298,.359)
+  if(plaza)add('flowers',.119,.346)
+  if(id==='avenue'){
+   add('tree',.035,.415)
+   if(vacant.length>1)items.push({type:'tree',side:vacant[(i+1)%vacant.length],a:0,b:.404})
+  }
+  if(plaza&&vacant.length>1){
+   const other=vacant[(i+1)%vacant.length]
+   if(id!=='avenue')items.push({type:'table',side:other,a:0,b:.322,color:0xab6742})
+   else items.push({type:'flowers',side:other,a:-.177,b:.352})
+  }
+ }
+ return items
+}
+
+export function benchAt(grid,cells,i){
+ const bench=furniture(grid,cells,i).find(item=>item.type==='bench')
+ if(!bench)return
+ const {side,a,b}=bench
+ const [x,z]=grid.at(i,...offset(side,a,b))
+ const [u,v]=grid.at(i,...offset(side,a,0))
+ return {x,z,yaw:Math.atan2(u-x,v-z)}
+}
+
+// tree(x, z), when given, replaces the default street tree.
+export function furnish(grid,cells,i,place,tree){
+ for(const {type,side,a,b,color} of furniture(grid,cells,i)){
+  const [x,z]=offset(side,a,b)
+  const angle=[Math.PI/2,0,-Math.PI/2,Math.PI][side]
+  const part=(k,u,h,v,w,t,d,c)=>{
+   const [dx,dz]=offset(side,u,v)
+   place(k,x+dx,h,z+dz,w,t,d,c,angle)
+  }
+  const box=(...args)=>part(0,...args)
+  const iron=0x323e3f,wood=0xa56535
+  if(type==='bench'){
+   box(0,.055,0,.272,.019,.084,wood)
+   box(0,.089,.042,.271,.044,.014,wood)
+   for(const k of [-.099,.099])box(k,-.029,.013,.021,.142,.054,iron)
+  }else if(type==='lamp'){
+   box(0,-.043,0,.017,.379,.017,iron)
+   box(0,.298,0,.057,.083,.057,0xffdd85)
+   part(1,0,.38,0,.087,.058,.087,iron)
+  }else if(type==='tree'&&tree)tree(x,z)
+  else if(type==='tree'){
+   box(0,-.082,0,.042,.496,.042,wood)
+   part(2,0,.268,0,.383,.513,.383,0x47723b)
+   part(5,0,.49,0,.332,.471,.339,0x7f9a38)
+  }else if(type==='flowers'){
+   box(0,-.029,0,.202,.089,.133,0xbd9571)
+   part(5,0,.037,0,.229,.129,.175,0x416b31)
+   for(let j=-2;j<=2;j++)part(5,j*.036,.128-.017*Math.abs(j),j%2*.036,.047,.051,.046,[0xed6860,0xffda68,0xffefca][(i+j+3)%3])
+  }else if(type==='table'){
+   part(6,0,.096,0,.129,.014,.129,0xf7d89c)
+   box(0,-.022,0,.024,.153,.024,iron)
+   for(const k of [-1,1]){
+    box(k*.092,.042,0,.055,.017,.066,wood)
+    box(k*.118,-.021,0,.012,.135,.065,iron)
+    box(k*.073,-.023,0,.014,.079,.056,iron)
+   }
+   if(a<=0){
+    box(0,.109,0,.012,.181,.012,iron)
+    part(3,0,.275,0,.267,.077,.267,color)
+    part(5,0,.349,0,.036,.025,.036,0xffd18b)
+   }
+  }
+ }
+}

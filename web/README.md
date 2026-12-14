@@ -1,0 +1,166 @@
+# MapZero web
+
+Le lanceur **MapZero Web.command** à la racine ouvre le jeu sur http://127.0.0.1:5180/. Sur une autre machine, installer Node 22.12 ou plus récent et exécuter `npm ci` dans web. Dans web/.env.local, renseigner VITE_MAPTILER_STYLE avec l’URL complète du style MapZero et sa clé navigateur. La version locale est configurée. Démarrer par `npm run dev -- --port 5180 --strictPort`. Pour vérifier la compilation et les règles, utiliser `npm run build` et `npm test`.
+
+La connexion réseau est nécessaire pour MapTiler. Le style fourni doit exposer les sources terrain_rgb et maptiler_planet_v4. Les requêtes consomment le quota de la clé. La clé navigateur est visible dans les requêtes et la compilation. Restreindre ses origines avant toute diffusion. Attribution © MapTiler et © OpenStreetMap contributors. Le code n'appelle aucun modèle d'IA.
+
+## Première partie
+
+- Le globe permet de choisir une terre ou d'essayer **Île de Loire**. Les courbes de niveau apparaissent à partir du zoom 11. Le relief 3D s'active en se rapprochant. Les couches modernes du style sont filtrées.
+- Le relevé utilise les altitudes Terrain RGB et les géométries eau, cours d'eau, bois et sols. La grille mesure 12,5 m par case. Le relief est interpolé et adouci, la végétation est générée d'après la couverture et la région. Les arbres individuels, les ressources et la productivité sont simulés. Les données ne permettent pas une implantation à précision cadastrale.
+- Le tracé vise 1 km² utile, hors eau et fortes pentes. La forme octogonale est pondérée selon les pentes et écarts de hauteur. De multiples traversées séparées sur plusieurs coupes indiquent des bras distincts. Le jeu tente alors de relier jusqu'à trois composantes par les traversées courtes disponibles. Le résultat dépend des données et de la portée réglée, certains méandres ou fossés peuvent être mal classés.
+- Le clic gauche construit le type sélectionné ou ajoute un niveau compatible, dans la limite de sept. Le clic droit bref efface un tronçon ou retire un niveau. Si un tracé est en cours, il annule le tracé. Les flèches ou le glisser gauche déplacent la caméra, le glisser droit la fait pivoter et la molette règle le zoom. Pendant le tracé à main levée ou le gommage, maintenir Maj en glissant pour déplacer la caméra. **Territoire** montre la zone. Les constructions consomment leurs coûts par niveau. La barre d'outils défile horizontalement.
+- Choisir **Gomme** puis cliquer ou glisser avec le bouton gauche pour effacer. Le raccourci **Option + clic gauche** (Alt sous Windows) fonctionne depuis les autres outils. Une suppression ne rembourse pas les matériaux.
+- **⌘ Z** annule le dernier geste, y compris son coût. **⌘ Y** ou **⌘ Maj Z** le rétablit. Utiliser Ctrl sur PC. Le camp conserve les 60 derniers gestes de la journée en mémoire. Changer de camp, recharger la page, avancer le jour, valider une opération dans Routes et poste ou modifier les règles réinitialise cet historique.
+- Construire une maison et une carrière. Passer deux jours pour débloquer la briqueterie. La scierie, la forge et la mine d’or complètent les filières. Chaque camp dispose de réserves locales. Le globe affiche leur total. La capacité augmente avec les maisons et l'école accélère la croissance. La population totale requise pour l'expansion est initialement de 18.
+- **Super admin** est un éditeur local accessible au joueur. La case Libre supprime les prérequis du bâtiment. Modifier séparément ses coûts ou les réserves pour une construction gratuite. Les coefficients régionaux sont des multiplicateurs. Les modifications du terrain concernent les prochaines implantations.
+- Sauvegarde automatique dans le stockage local de ce navigateur et de cette origine. La taille des cartes limite le nombre de camps au quota du navigateur. En cas de saturation, le jeu prévient. La page /?essai conserve une partie indépendante dans la session de l'onglet.
+
+La version native Godot et ses sauvegardes restent indépendantes. Le prototype web possède ses propres modèles de construction et ne reprend pas encore la galerie des quinze plans.
+
+## Commandes rapides du camp
+
+Le nom du camp ouvre le bilan, le choix d’architecture, les chantiers et l’agrandissement. Cliquer à nouveau sur la catégorie active ou sur le pointeur replie les outils. Échap annule d’abord le point de départ ou ferme le bilan.
+
+| Touches | Commande |
+|---|---|
+| 1 à 5 | Bâtir, Voirie, Commerces, Jardins, Monuments. Chaque catégorie retrouve son dernier choix. |
+| G | Gomme |
+| X | Alterner entre dessin libre et point à point sur une rue simple |
+| Flèches, A et D, + et − | Déplacer, tourner et zoomer |
+| C, Q, T | Recentrer, quartier suivant, territoire |
+| P, F | Pause des déplacements, carte des flux |
+
+## Bâti et atelier
+
+Le bouton **Atelier** ouvre une maquette libre sans effet sur la partie. Choisir un plan, changer de style ou ajouter des cases, puis revenir au jeu. Pour les jardins et les monuments, le sélecteur d’emprise permet de changer de surface ou de **Comparer les tailles** à la même échelle. En ville, le sélecteur Architecture modifie tout le camp. Le choix initial dépend des limites de Natural Earth et de la région administrative. Les 34 palettes évoquent l’Europe du XVIIIe siècle et les Amériques du XIXe. Les familles sont partagées entre plusieurs régions et certaines façades sont des interprétations. Hors couverture, une palette générique est proposée.
+
+- Les cases de même usage se raccordent sur une fondation commune. La toiture suit les angles rentrants et les extensions de même hauteur. Le carré 2 × 2 a un seul sommet. Les longues façades regroupent des fenêtres étroites et rythmées. Un carré 3 × 3 forme une terrasse. Chaque terrasse continue dispose d’une ouverture dans la dalle et d’un escalier depuis l’étage inférieur. Surélever les huit cases du pourtour crée un patio. L’accès est modélisé en 3D, les déplacements animés restent sur la voirie extérieure.
+- Le fichier public/regions.json est généré à partir de [Natural Earth Admin 1](https://www.naturalearthdata.com/downloads/10m-cultural-vectors/10m-admin-1-states-provinces/) via scripts/regions.py. Les tracés simplifiés et le rattachement côtier peuvent décaler le choix de quelques kilomètres. Les références visuelles incluent le [patrimoine de la Basse-Zorn](https://www.cc-basse-zorn.fr/FR/Decouvrir/Patrimoine-historique/Maisons-alsaciennes-traditionnelles.html) et les [maisons de La Prairie](https://cpcq.gouv.qc.ca/app/uploads/2020/06/SP-LaPrairie-06032015.pdf#page=44).
+
+### Bâtiments évolutifs
+
+- À partir de 500 habitants dans le camp, **Bâtir** propose le manoir et le château. Les deux accueillent des habitants. Le manoir reçoit un fronton et des ailes à tourelles. Le château se pare de créneaux et de tours à bannière.
+- Une colonne résidentielle d’au moins trois niveaux forme une tourelle si elle dépasse ses quatre voisins du même bâtiment. En élargissant le dernier étage, on retrouve un toit commun.
+- Sur trois cases de large avec au moins deux niveaux au centre, faire un clic droit sur la case centrale pour percer un porche. Les appuis latéraux peuvent être plus bas ou d’un autre type. Un seul côté dégagé suffit pour former une entrée couverte. Une annexe basse à l’arrière est conservée. Les niveaux supérieurs restent habitables et la circulation peut traverser le passage entre deux rues. Un second clic droit retire un étage. Le porche disparaît avec le dernier étage.
+- L’université développe un corps principal à coupole et des galeries communes. Pour reproduire la cour de l’Atelier, laisser l’intérieur du rectangle libre puis y planter un jardin ornemental.
+
+[Université](../captures/web/universite.jpg) · [Manoir](../captures/web/manoir.jpg) · [Château](../captures/web/chateau.jpg) · [Porche](../captures/web/porche.jpg)
+
+## Routes et poste
+
+Depuis le globe, **Étang** et **Forêt** proposent deux implantations proches de la Loire. Pour tester sans attendre, cocher dans Super admin « Autoriser les nouveaux camps sans condition ». Fonder les deux camps. Dans un camp ouvrir **Routes et poste**, choisir la destination, chercher un tracé et valider le prix. Une route acquise est à double sens. Les autres voies restent masquées.
+
+Le jeu utilise en priorité les petites voies (minor, service) et pistes (track) présentes dans les tuiles vectorielles MapTiler. Il exclut les tunnels, les accès privés signalés et les grands axes. Si le réseau est discontinu, un second calcul relie les fragments sur les altitudes Terrain RGB. Il pénalise les fortes pentes, les changements de direction et les traversées d’eau. Le tracé proposé reste une simulation. Le devis distingue les kilomètres repris et ceux à aménager et applique le tarif kilométrique à la liaison entière.
+
+La recherche limite le couloir à 32 tuiles par source et le réseau existant à environ 160 000 sommets. Le niveau de détail passe de 13 à 10 pour les longues liaisons. Les tuiles de relief supplémentaires sont demandées uniquement lorsque le réseau seul ne suffit pas. Les petites voies peuvent manquer à faible résolution. Les grandes étendues d’eau, les cols hors du couloir et les distances excessives peuvent encore nécessiter un relais.
+
+- Par défaut la construction coûte 4 bois et 6 pierres par km, arrondis au supérieur. La calèche parcourt 12 km par jour avec un minimum de 1 jour. Le transfert retire le chargement au départ et le crédite à la livraison. Les lettres sont locales à la partie et le registre est consultable aux deux extrémités.
+- Une papeterie et une bibliothèque produisent chaque jour un livre par paire d’étages. Avec un livre, transmettre un savoir déjà acquis permet au destinataire de satisfaire le prérequis de bâtiment correspondant. Le seuil de population reste en vigueur.
+- Les anciennes réserves communes sont réparties une fois à parts égales, le reliquat allant aux premiers camps. Les nouveaux camps après le premier ont un lot de départ de 36 bois et 30 pierres. Super admin permet de modifier les stocks, le coût des extensions et les conditions de transport.
+
+À chaque extrémité de la liaison, un boulevard d’accès est inclus dans la route et un panneau indique la destination. Cliquer sur le nom du camp dans le panneau de circulation cadre la perspective du boulevard vers la brume et place l’horloge d’animation près du passage d’un convoi ou d’un voyageur. Les flèches indiquent les nombres d’arrivées et de départs du jour. Si le terrain est occupé, le jeu cherche une double rangée libre à proximité. À défaut, il place le panneau près d’une rue existante ou sur le terrain constructible le plus proche. Les bâtiments restent en place.
+
+Les échanges automatiques sont activés par défaut. **Routes et poste** permet de les suspendre par liaison et de consulter les trajets. Les visiteurs partent dès l’ouverture, restent domiciliés chez eux et reprennent la route le jour de leur arrivée. Leurs déplacements n’augmentent pas la population permanente. Les envois en cours vont à leur terme, retours compris.
+
+Chaque jour, après les livraisons, le camp réserve 16 bois, 14 pierres, 8 briques, 5 fers, 3 ors et les besoins immédiats de ses chantiers. Le surplus peut couvrir les pénuries voisines ou réduire un écart de stock d’au moins 40 unités. Un convoi transporte jusqu’à 8 unités par ressource et par sens. Le calcul inclut les marchandises déjà en route. Les réserves sont débitées au départ et créditées à l’arrivée. Les envois manuels restent indépendants.
+
+[Voir une entrée de camp](../captures/web/entree.jpg)
+
+## Commerces et places
+
+Dans **Commerces**, choisir les halles, un marché alimentaire, une boulangerie, un café, une taverne ou un restaurant. La taille des halles évolue avec leur surface, avec des paliers à 2, 4 et 9 cases. Les anciens marchés deviennent des halles. Le clic gauche ajoute exactement le type sélectionné. Par exemple, garder **Café** et cliquer trois fois sur une case libre pour obtenir un grand café sur trois niveaux. Sélectionner ensuite **Bâtir → Maison** et cliquer sur ce café pour créer un logement au quatrième niveau. Les logements restent au sommet. Le clic droit enlève le niveau le plus haut. Chaque étage commercial offre des emplois. Les réserves, salons et salles de réception donnent leur caractère aux façades et ne modifient pas les stocks.
+
+[Commerces en étage](../captures/web/commerces.jpg) · [Trois niveaux de café et un logement](../captures/web/cafe-maison.jpg)
+
+Juxtaposer au moins quatre cases du même revêtement en carré de 2 × 2 pour créer une place. La voie romaine, la rue piétonne et la route arborée conservent leur caractère. Les cases supplémentaires s’intègrent dès qu’elles participent à un tel carré. Les bancs, fleurs, lampadaires et arbres s’installent sur les bords disponibles. Les cafés, tavernes et restaurants ouvrent leurs terrasses sur les voies voisines.
+
+[Voir la place des Halles](../captures/web/halles.jpg) · [Voir la cathédrale](../captures/web/vitraux.jpg)
+
+## Vie du camp
+
+**Atelier → Heure de pointe** montre un quartier de 36 habitants. Cliquer sur l’heure pour passer au créneau suivant ou sur le bouton de pause pour arrêter les déplacements. La journée animée de 6 h à 22 h se répète en trois minutes. La production, les chantiers et les livraisons interurbaines gardent leur calendrier de jeu. Rejouer les trajets ne change aucun stock.
+
+- Dans un camp, placer maisons et lieux de travail au bord d’un même réseau de rues. Chaque habitant reçoit un foyer selon les capacités disponibles et un emploi s’il existe un poste accessible. Les premiers colons peuvent partir du centre. Les départs du matin sont échelonnés, certains travailleurs font une sortie à midi et les retours se font en fin de journée.
+- Les charrettes transportent les volumes prévus par la production locale vers les chantiers, les marchés ou les dépôts. Les envois entre camps génèrent des trajets le jour du départ et de la livraison. Une rue coupée modifie les itinéraires et les affectations. L’accès routier et l’emploi n’imposent pas de pénalité à la production.
+- **Flux** colore la chaussée selon la fréquentation cumulée sur la journée. Une charrette compte pour deux passages à pied dans la couleur. L’échelle s’adapte à la rue la plus fréquentée, avec un minimum de six passages. Survoler une rue affiche les deux comptages séparés. Survoler une maison permet de voir les emplois de ses habitants.
+
+[Voir les déplacements](../captures/web/circulation.jpg) · [Voir la carte des flux](../captures/web/flux.jpg)
+
+## Territoire
+
+Les limites sont simplifiées et les petites entailles refermées. Les enclaves intérieures restent dans le territoire. Les cases d’eau ou de forte pente restent impropres à la construction. La surface indiquée est la surface utile de la grille. Une extension de 0,20 km² coûte par défaut 10 or après aperçu et validation. Elle conserve les ponts et le bâti et s’arrête si elle empiète sur un autre camp ou dépasse le relevé initial de 145 × 145 cases.
+
+## Voirie et quartiers
+
+Dans **Voirie**, sélectionner **Boulevard** ou **Mur**. Cliquer sur un coin de la grille pour poser A. Déplacer la souris vers B pour voir le tracé translucide et son coût, puis cliquer pour construire. Le tracé cherche une suite de bords libres et réutilise les tronçons existants sans les facturer. Si la voie est bloquée ou les matériaux insuffisants, le jeu garde le point de départ et ne prélève rien. Échap ou un clic droit annule le tracé. Glisser pour déplacer la caméra.
+
+Les autres voies se dessinent au clic ou en glissant. **Point à point** permet aussi de choisir deux cases, avec détour autour du bâti et réutilisation des croisements. En mode point à point, y compris pour un mur ou un boulevard, maintenir Maj lors du clic final pour repartir du point B. Maj + glisser déplace alors la caméra. Le prix affiché dans la barre est celui d’un tronçon complet. Le super admin permet de l’ajuster. Les chemins des anciennes parties deviennent des chemins de terre et conservent leur prix personnalisé.
+
+[Voir l’aperçu du boulevard](../captures/web/boulevard.jpg) · [Voir le tracé construit et le mur](../captures/web/voirie.jpg)
+
+| Revêtement | Largeur | Bois | Pierre | Briques |
+|---|---:|---:|---:|---:|
+| Chemin de terre | ½ | 0 | 1 | 0 |
+| Rue piétonne | ½ | 0 | 2 | 1 |
+| Voie romaine | 1 | 0 | 4 | 0 |
+| Voie arborée | 1 | 3 | 2 | 0 |
+| Boulevard | 2 | 4 | 6 | 2 |
+| Mur | 1 bord | 0 | 4 | 0 |
+| Quai | Sur berge | 2 | 4 | 0 |
+| Pont | Rive à rive | 5 | 3 | 0 |
+
+Le **Mur** suit le trait entre les deux clics, dans n’importe quelle direction, avec un pilier à chaque angle puis tous les 1,4 parcelle. Une enceinte fermée se remplit d’une cour en gravier découpée exactement le long du mur. Le **Quai** relie deux points de la même berge : il longe la rive, se lisse dans les courbes et porte une margelle et des bornes côté eau. Le **Pont** franchit l’eau entre deux rives opposées, dans la limite de la portée réglée par le super admin (140 m par défaut). Sa rive d’arrivée peut servir de point de départ à une extension du territoire.
+
+[Voir le pont](../captures/web/pont.jpg) · [le quai](../captures/web/quai.jpg) · [l’enceinte](../captures/web/enceinte.jpg)
+
+Les demi-voies sont centrées et réservent leur parcelle entière. Le boulevard mobilise deux parcelles. Pour enlever un tronçon, choisir **Gomme** et viser son bord. Les parcelles encore utilisées par un autre tronçon restent en place. Le terrain et la chaussée partagent le même maillage. La grille garde quatre voisins par parcelle, ce qui permet de longues rangées droites. Ses rangées ont des largeurs inégales et se courbent doucement selon les pentes, les rives et jusqu’à cinq centralités. Elle apparaît au survol sur une soixantaine de parcelles autour du curseur, puis s’efface. Les sauvegardes de l’ancienne grille sont replacées une fois à la position la plus proche. Le bouton **Quartier suivant** parcourt ces centres. Les adresses logiques des bâtiments restent stables, y compris après une extension. **Atelier → Quartier et voirie** présente les cinq revêtements ensemble.
+
+
+## Jardins et monuments
+
+Ouvrir **Jardins** ou **Monuments**, choisir une famille puis cliquer sur deux coins opposés du rectangle. Pour une seule case, cliquer deux fois sur la même case. L’aperçu indique la forme retenue, la surface, le délai de travail et le prix total. Au-delà de 196 cases, seul le terrain est surligné pendant le placement. Le second clic réserve la zone entière. Échap ou un clic droit annule l’aperçu. Pour supprimer un chantier ou une zone achevée, utiliser **Gomme** puis confirmer. Les matériaux déjà consommés restent dépensés.
+
+| Cases | Édifice chrétien | Potager | Ornemental | Nature |
+|---|---|---|---|---|
+| 1 à 5 | Chapelle | Carré potager | Parterre | Bosquet |
+| 6 à 15 | Église | Potager | Jardin ornemental | Espace naturel |
+| 16 à 63 | Cathédrale | Jardin maraîcher | Parc ornemental | Parc naturel |
+| Dès 64 | Grande cathédrale | Domaine maraîcher | Grand parc paysager | Réserve naturelle |
+
+- Les seize familles de monuments suivent ces seuils. Par exemple, un cadran solaire devient une tour des étoiles, puis un observatoire et enfin une cité des sciences. Les séries de l’amphithéâtre, du beffroi, du palais et de l’arc de triomphe se comparent aussi dans l’Atelier. Les dimensions varient aussi à l’intérieur d’un palier. Chaque édifice occupe au maximum 12 cases par axe. Au-delà, les surfaces restantes accueillent des édifices supplémentaires dimensionnés séparément. Les abords mêlent arbres et dallage piéton.
+- Chaque jardin forme un paysage continu à l’échelle du terrain réservé. Les sentiers épousent le relief et les berges des espaces naturels. Les rochers et la végétation se répartissent autour de l’eau et sur les collines. Les potagers s’étendent en champs et vergers. Les grands jardins ornementaux organisent parterres, fontaine et lieu de recueillement autour des allées.
+- Une étoile signale une suggestion inspirée de la région et de la palette d’architecture. Le choix reste libre. Ces associations sont des choix artistiques. La couverture géographique reste partielle.
+- Un chantier demande quatre jours plus un jour par case, avec un plafond de 100 jours. Les matériaux sont prélevés progressivement sur les réserves locales après la production et les livraisons. Si une échéance ne peut être payée en entier, le chantier attend puis reprend automatiquement. La progression est enregistrée avec le camp. Les anciens jardins à une case sont conservés.
+
+[Comparer les cathédrales](../captures/web/cathedrales.jpg) · [Comparer les amphithéâtres](../captures/web/amphitheatres.jpg) · [Voir la réserve naturelle](../captures/web/espaces-naturels.jpg) · [Voir le jardin ornemental](../captures/web/jardins.jpg)
+
+## Paysages
+
+[Exemple de désert près de Riyad](../captures/web/arabie.jpg)
+
+Le décor naturel suit un biome choisi d’après la latitude, la longitude et l’altitude du camp : forêt tempérée, de montagne ou boréale, haute montagne, toundra, garrigue méditerranéenne, steppe, déserts chauds et froids, désert du Sonora, brousse semi-aride, savane, forêt tropicale sèche ou humide, forêt de nuages, forêt subtropicale, bush australien et île tropicale. Le nom du biome s’affiche sous le nom du camp et dans la proposition de site. La carte des climats est une grille simplifiée faite à la main dans src/biomes.js. Les limites peuvent être décalées de plusieurs dizaines de kilomètres.
+
+- Les sols colorent le terrain selon le biome, l’altitude, la pente, la proximité de l’eau et la couverture MapTiler : prairie, pelouse alpine, litière, aiguilles, humus tropical, latérite, savane, erg, reg, hamada, sable corallien, vase de mangrove, toundra, névé, éboulis, terra rossa, steppe, tourbière, sable volcanique, limon irrigué, champs et sebkha.
+- 66 essences d’arbres sont dessinées à partir de 27 silhouettes. Les berges reçoivent des espèces riveraines, les oasis des palmiers dattiers, les vases tropicales des palétuviers. Les arbres d’alignement des rues adoptent une espèce de la région, sauf en climat tempéré.
+- Des reliefs de décor occupent les parcelles libres : dunes, chaos rocheux, éboulis, graviers, termitières, touradons, touffes d’herbe et névés. Ils disparaissent sous les constructions comme les arbres.
+- Les nouveaux relevés distinguent mer, sable, zones humides, broussailles, prairies, cultures et glace. Les camps existants conservent leur relevé et déduisent ces classes de l’ancienne couverture. Les jardins et monuments gardent leur végétation propre.
+
+## Rendu
+
+Le terrain est découpé en secteurs de 12 unités. La caméra écarte les secteurs hors champ et la souris teste seulement les secteurs que traverse son rayon. Au dézoom, les arbres se simplifient, les petits détails et les ombres disparaissent. Le terrain et les données du camp restent en mémoire. Lors du passage au jour suivant, seuls les chantiers qui avancent changent de géométrie.
+
+Chaque bâtiment est mis en cache avec son voisinage immédiat. Une construction ne régénère que les bâtiments dont une case ou un voisin change, et seuls les secteurs touchés repartent vers la carte graphique. Les trajets des habitants sont recalculés après l’affichage, quand le navigateur est libre.
+
+À caméra fixe, la ville et sa profondeur restent en cache. Pendant un déplacement de caméra, la ville et les personnages sont dessinés en un seul passage. Les personnages et les attelages partagent quatre ensembles de formes 3D. Seuls les trajets en cours dans le champ de la caméra sont dessinés, dans la limite de 128 à la fois. Les figurines se simplifient puis disparaissent en dézoomant. Le calcul de **Flux** conserve tous les trajets. Le [bilan de performance](PERFORMANCES.md) complète les [premiers essais de charge](PERF.md).
+
+## Carrière et navigation
+
+- **R** sélectionne la carrière dès le premier jour. Le coût initial est de 8 bois. Survoler une parcelle libre pour voir le bâtiment avant de cliquer.
+- Dans **Bâtir → Port**, la caméra vise une rive disponible. Un camp peut avoir un port, pour 14 bois et 10 pierres par défaut. Le chenal doit être assez large (environ trois cellules du relevé, soit 37,5 m en ligne droite) et atteindre le bord du terrain étudié.
+- Poser une rue contre chaque port et la prolonger vers les halles, les logements et les ateliers. Dans **Routes, ports et poste → Port**, choisir le deuxième camp et ouvrir la ligne. Les envois manuels peuvent inclure jusqu’à douze visiteurs disponibles. Les échanges automatiques démarrent au jour suivant.
+- Le bouton ⚓ de la destination montre les mouvements du jour. Les voyageurs rentrent chez eux. Les réserves sont débitées au départ et créditées à l’arrivée, même si la ligne ferme en chemin. Les animations rejouent les événements de la journée sans modifier les stocks.
+- Ouvrir la ligne cherche un chenal continu sur les tuiles d’eau MapTiler : mers, lacs et fleuves. Le tracé reste au milieu du lit, franchit une langue de terre de quelques pixels (écluse ou pont absents des données) et refuse un isthme large. Il est ensuite lissé en courbes et dessiné en pointillés sur le globe. Le délai suit cette distance navigable, à 60 km par jour.
+- Cliquer à nouveau sur un port l’agrandit, jusqu’au niveau 4 : embarcadère, entrepôt, phare, puis halle. La capacité d’une ligne dépend du plus petit des deux ports, soit 40 marchandises et 12 voyageurs par jour et par niveau. Carrières et mines d’or s’agrandissent de la même façon, jusqu’à 7 gradins.
+
+[Départ](../captures/web/port-depart.jpg) · [Arrivée](../captures/web/port-arrivee.jpg) · [Liaison en mer](../captures/web/liaison-mer.jpg) · [Liaison par le Rhône](../captures/web/liaison-fleuve.jpg)

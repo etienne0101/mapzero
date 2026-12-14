@@ -1,0 +1,1012 @@
+import {waterfront,freeWall,crossing,drawDeck} from './waterfront.js'
+import {enclosures} from './courtyard.js'
+import {berth,portOf} from './ports.js'
+import {isShop,shopLevel,shopTitle} from './commerce.js'
+import {passage} from './game.js'
+import {furnish} from './squares.js'
+import {gardenMaterial} from './gardens.js'
+import {approaches} from './traffic.js'
+import {life} from './life.js'
+import {batches,tilesFor,releaseGroup,recycle,pickSectors} from './batches.js'
+import {landscapes} from './landmarks.js'
+import {isZone,zonePlan,zoneName,divisions,monumentSize} from './zones.js'
+import * as T from 'three'
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
+import {ids,X,Y,average,outline,territory,neighbours} from './land'
+
+import {townMesh,convert,sample as elevate,raster} from './mesh.js'
+import {isLine,traceLine,traceStreet,hasEdge,edgeDistance,streetMask,walk} from './lines.js'
+import {isStreet} from './streets.js'
+import {paving,warpInstances} from './paving.js'
+import {architecture} from './architecture.js'
+import {landscape,plantsFor,drawTree,drawRelief,soilColor,species} from './biomes.js'
+
+// A fractured base, shoulder and slanted crown. Shared by all rock
+// clusters, with scale and orientation varied per instance.
+function sandstone(variant){
+ const positions=[],n=7
+ const rings=[[],[],[]]
+ for(let i=0;i<n;i++){
+  const a=-2*Math.PI*i/n,r=.48+.08*Math.cos(i*11+variant)
+  const x=r*Math.cos(a),z=r*Math.sin(a)
+  const slope=.16*Math.cos(a+variant)
+  rings[0].push([x,-.5,z])
+  rings[1].push([x*.87+.04,.12+slope+.11*Math.sin(5*i+variant),z*.83])
+  const k=.6-.17*variant+.12*Math.cos(i*7+variant)
+  rings[2].push([x*k+.09,.44+slope,z*k-.06])
+ }
+ for(let i=0;i<n;i++){
+  const j=(i+1)%n
+  for(let k=0;k<2;k++){
+   const a=rings[k],b=rings[k+1]
+   positions.push(...a[i],...a[j],...b[j],...a[i],...b[j],...b[i])
+  }
+  positions.push(...rings[2][i],...rings[2][j],.09,.5,-.06)
+ }
+ const geo=new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute(positions,3))
+ geo.computeVertexNormals()
+ return geo
+}
+
+export function village(root,camp,onBuild,preview=false,tool=()=>({}),play){
+ const grid=townMesh(camp)
+ convert(camp,grid)
+ const {field,site,cells}=camp,{mask,anchor}=site
+ const scene=new T.Scene(),camera=new T.OrthographicCamera(-6,6,4,-4,.1,440)
+ // Biome, soils and plants follow the climate and the surveyed cover.
+ const scape=landscape(camp)
+ scene.background=new T.Color(scape.biome.sky)
+ // Street trees adopt a species of the region. Temperate towns keep
+ // the original plane-tree silhouette.
+ const avenue={desert:'date',americanDesert:'date',island:'coconut',rainforest:'royalPalm',cloudforest:'treeFern',savanna:'flame',semiarid:'ghaf',monsoon:'flame',subtropical:'sabal',mediterranean:'cypress',australian:'eucalyptus',boreal:'downy',steppe:'poplar',coldDesert:'poplar',montane:'larch',alpine:'arolla'}[scape.id]
+
+ const renderer=new T.WebGLRenderer({antialias:true})
+ renderer.setPixelRatio(Math.min(1.6,devicePixelRatio))
+ renderer.shadowMap.enabled=true
+ renderer.shadowMap.autoUpdate=false
+ renderer.shadowMap.type=T.PCFShadowMap
+ const canvas=renderer.domElement
+ root.append(canvas)
+ const controls=new OrbitControls(camera,canvas)
+ controls.maxPolarAngle=1.36
+ controls.minZoom=.036;controls.maxZoom=4;controls.zoomToCursor=true
+ controls.screenSpacePanning=false
+ controls.rotateSpeed=.74
+ let orbitFrame=0
+ function cameraStep(action){
+  const direction=action==='left'?1:action==='right'?-1:0
+  const zoom=direction?1:action==='plus'?1.38:1/1.38
+  const start=performance.now(),initial=camera.zoom,goal=T.MathUtils.clamp(initial*zoom,controls.minZoom,controls.maxZoom)
+  let last=0
+  cancelAnimationFrame(orbitFrame)
+  function update(now){
+   const progress=Math.max(0,Math.min(1,(now-start)/210)),v=progress*progress*(3-2*progress)
+   if(direction)controls.rotateLeft(direction*Math.PI/4*(v-last))
+   else{
+    camera.zoom=initial+(goal-initial)*v
+    camera.updateProjectionMatrix()
+    controls.update();draw()
+   }
+   last=v
+   orbitFrame=progress<1?requestAnimationFrame(update):0
+  }
+  orbitFrame=requestAnimationFrame(update)
+ }
+ controls.addEventListener('start',()=>cancelAnimationFrame(orbitFrame))
+ controls.mouseButtons={LEFT:T.MOUSE.PAN,MIDDLE:T.MOUSE.DOLLY,RIGHT:T.MOUSE.ROTATE}
+ const source=field.h.map((v,i)=>((mask[i]?average(field.h,i)*.68+v*.32:v)-field.h[anchor])/12.5)
+ const sample=(x,z)=>elevate(source,x,z)
+ let active=-1
+ const altitude=(x,z)=>sample(...grid.at(active,x-X(active),z-Y(active)))
+ const height=grid.lots.map(l=>sample(l.x,l.z))
+ const inside=territory(site)
+ const geometry=new T.BufferGeometry(),size=grid.lots.length*5
+ const pos=new Float32Array(size*3),colors=new Uint8Array(size*3),uv=new Uint16Array(size*2),lotId=new Uint16Array(size),index=[]
+ const rand=i=>Math.abs(Math.sin(i*753.31)*973.71)%1
+ const outside=new T.Color(0x64796a),steep=new T.Color(0x887868)
+ const shades=ids.map(i=>{
+  const c=new T.Color(soilColor(scape,i,field.water[i]))
+  // Outside the territory and on unbuildable ground the soil is dimmed.
+  if(!field.water[i]&&!mask[i])c.lerp(inside[i]?steep:outside,.28).multiplyScalar(.9)
+  return c.multiplyScalar(.95+.1*rand(i))
+ })
+ for(const lot of grid.lots){
+  const {i,corners}=lot,k=i*5
+  for(let j=0;j<5;j++){
+   const {x,z}=j===4?lot:corners[j],u=j===4?.5:Number(j===1||j===2),v=j===4?.5:Number(j>1)
+   pos.set([x,sample(x,z),z],3*(k+j));uv.set([Math.round(u*65535),Math.round(v*65535)],2*(k+j));lotId[k+j]=i
+   const c=shades[raster(x,z)]
+   colors.set([Math.round(255*c.r),Math.round(255*c.g),Math.round(255*c.b)],3*(k+j))
+   if(j<4)index.push(k+4,k+(j+1)%4,k+j)
+  }
+ }
+ geometry.setIndex(index)
+ for(const [name,data,n] of [['position',pos,3],['uv',uv,2],['color',colors,3],['lotIndex',lotId,1]])
+  geometry.setAttribute(name,new T.BufferAttribute(data,n,name==='color'||name==='uv'))
+ geometry.computeVertexNormals()
+ const normals=Int16Array.from(geometry.attributes.normal.array,x=>Math.round(32767*x))
+ geometry.setAttribute('normal',new T.BufferAttribute(normals,3,true))
+ const terrain=new T.MeshLambertMaterial({vertexColors:true})
+ const paint=paving(camp,terrain,grid,scape.id==='desert',scape.biome.water)
+ const ground=tilesFor(grid,geometry,terrain)
+ geometry.setIndex(null)
+ scene.add(...ground)
+ const sun=new T.DirectionalLight(0xffe2af,2.45)
+ sun.position.set(-36,67,32)
+ sun.castShadow=true;sun.shadow.mapSize.set(2048,2048)
+ Object.assign(sun.shadow.camera,{left:-77,right:77,top:77,bottom:-77,near:1,far:180})
+ sun.shadow.normalBias=.026;sun.shadow.bias=-.00011
+ scene.add(sun,sun.target,new T.HemisphereLight(0xfff8df,scape.biome.bounce,1.75))
+ const shapes=[new T.BoxGeometry(),new T.ConeGeometry(.71,1,4).rotateY(Math.PI/4),new T.IcosahedronGeometry(.5,1),new T.CylinderGeometry(.14,.5,1,8)]
+ const gable=new T.Shape()
+ gable.moveTo(-.5,-.5);gable.lineTo(.5,-.5);gable.lineTo(0,.5);gable.closePath()
+ const prism=new T.ExtrudeGeometry(gable,{depth:1,bevelEnabled:false})
+ prism.translate(0,0,-.5)
+ shapes.push(prism)
+ shapes.push(new T.IcosahedronGeometry(.5,0),new T.CylinderGeometry(.5,.5,1,16),
+  new T.TorusGeometry(.433,.066,5,20),new T.CylinderGeometry(.32,.5,1,4).rotateY(Math.PI/4),new T.PlaneGeometry(),
+  new T.ConeGeometry(.5,1,7),new T.CylinderGeometry(.5,.5,1,6),sandstone(0),sandstone(1),sandstone(2),new T.PlaneGeometry())
+ const futureLawn=new T.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:.67})
+ const lawn=gardenMaterial()
+ const mat=new T.MeshLambertMaterial()
+ const depth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking})
+ const ghostMat=new T.MeshLambertMaterial({transparent:true,opacity:.62,depthWrite:true})
+ const warp=warpInstances(mat,depth,grid,ghostMat,paint.texture)
+ shapes[15].userData.surface=warp.glazing
+ const objects=new T.Group(),ghosts=new T.Group(),forest=new T.Group()
+ const buildings=new T.Group(),streets=new T.Group(),plots=new Map()
+ objects.add(buildings,streets)
+ scene.add(objects,ghosts,forest)
+ const real=batches(shapes,mat,depth,grid),ghost=batches(shapes,ghostMat,depth,grid)
+ let target=real,buildShell=false
+ // CPU picking uses only the structural envelope, not thousands of
+ // windows, trees and details that could intercept a street stroke.
+ const pickMaterial=new T.MeshBasicMaterial({side:T.DoubleSide})
+ const shell=[],owners=[]
+ let walls=[],roofs=[]
+ function envelope(x,y,z,w,h,d){
+  const ring=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b])=>grid.at(active,a*w/2,b*d/2))
+  const owner=active
+  const emit=(j,t)=>shell.push(ring[j][0],t,ring[j][1])
+  for(let a=0;a<4;a++){
+   const b=(a+1)%4
+   emit(a,y);emit(b,y);emit(a,y+h)
+   emit(b,y);emit(b,y+h);emit(a,y+h)
+   owners.push(owner,owner)
+  }
+  for(const k of [0,1,2,2,3,0])emit(k,y+h)
+  owners.push(owner,owner)
+ }
+ function put(shape,x,y,z,w,h,d,color,angle=0,roll=0){
+  if(buildShell&&active>=0&&shape===6&&(w===.946||w===.994))envelope(x,y,z,.9,.86,.9)
+  if(buildShell&&active>=0&&!shape&&w===1&&(d===1||d===.3)&&Number.isInteger(x)&&Number.isInteger(z))envelope(x,y,z,w,h,d)
+  if(active>=0){x-=X(active);z-=Y(active)}
+  const detail=buildShell&&Math.min(w,h,d)<.011?'fine':shape===15||Math.max(w,h,d)<.32||Math.min(w,h,d)<.061
+  target.add(shape,x,y,z,w,h,d,color,angle,roll,active,detail)
+ }
+ const box=(...a)=>put(0,...a)
+ const lines=[]
+ for(const ring of outline(site))for(let i=1;i<ring.length;i++){
+  const [x,z]=ring[i-1],dx=ring[i][0]-x,dz=ring[i][1]-z,n=Math.ceil(Math.hypot(dx,dz)*2)
+  for(let k=0;k<n;k++)for(const t of [k/n,(k+1)/n]){
+   const u=x+t*dx,v=z+t*dz
+   if(!field.water[raster(x+(k+.5)*dx/n,z+(k+.5)*dz/n)])lines.push(u,sample(u,v)+.09,v)
+  }
+ }
+ const border=new T.LineSegments(new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute(lines,3)),new T.LineBasicMaterial({color:0xffdf8b}))
+ scene.add(border)
+ let roofMesh
+ function landscaping(i,cell,cells){
+  const x=X(i),z=Y(i),bits=streetMask(grid,cells,i)
+  const l=grid.lots[i],external=camp.cells[i]!==cell
+  const vertical=bits===10&&cell.id!=='boulevard'
+  const point=(a,b)=>vertical?[x+b,z+a]:[x+a,z+b]
+  const tree=(a,b,scale)=>{
+   const [x,z]=point(a,b),y=altitude(x,z)
+   if(avenue){
+    drawTree((k,u,h,v,w,t,d,c,angle,roll,detail)=>detail!=='far'&&put(k,u,h,v,w,t,d,c,angle,roll),avenue,x,y,z,.7*scale*species[avenue].h[0],rand(i))
+    return
+   }
+   box(x,y-.065,z,.04,.55*scale,.04,0x604130)
+   put(2,x,y+.32*scale,z,.39*scale,.56*scale,.39*scale,0x49672f)
+   put(2,x-.022,y+.49*scale,z,.33*scale,.421*scale,.34*scale,0x76973b)
+  }
+  const lamp=(a,b)=>{
+   const [x,z]=point(a,b),y=altitude(x,z)
+   box(x,y-.04,z,.026,.39,.026,0x423728)
+   box(x,y,z,.071,.064,.071,0x4b443a)
+   box(x,y+.34,z,.074,.104,.074,0xffdb8d)
+   put(1,x,y+.444,z,.11,.062,.11,0x342f29)
+  }
+  if(cell.id==='boulevard'){
+   for(let j=0;j<4;j++)if(cell.edges&(1<<j)){
+    const e=grid.lots[i].edges[j]
+    const u=[1,0,-1,0][j],v=[0,1,0,-1][j]
+    if(i===e.a&&(!external||i%3!==0))tree(.5*u,.5*v,1.04)
+    if((l.col+l.row)%3===0&&!(bits&(1<<((j+2)%4)))&&!(cell.edges&(cell.edges-1)))lamp(-.31*u,-.31*v)
+   }
+  }
+  if(external)return
+  furnish(grid,cells,i,(shape,dx,h,dz,w,t,d,c,angle)=>{
+    const u=x+dx,v=z+dz
+    put(shape,u,altitude(u,v)+h,v,w,t,d,c,angle)
+  },avenue&&((dx,dz)=>{
+    const u=x+dx,v=z+dz
+    drawTree((k,a,b,c,w,t,d,color,angle,roll,detail)=>detail!=='far'&&put(k,a,b,c,w,t,d,color,angle,roll),avenue,u,altitude(u,v),v,.55*species[avenue].h[0],rand(i))
+  }))
+ }
+ const roofMat=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
+ roofMat.onBeforeCompile=shader=>{
+  shader.vertexShader='varying vec3 roofPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n roofPoint=position;')
+  shader.fragmentShader='varying vec3 roofPoint;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+   float tile=fract(roofPoint.y*24.);
+   float seam=fract((roofPoint.x+roofPoint.z)*17.+floor(roofPoint.y*24.)*.5);
+   float detail=1.-smoothstep(.005,.04,length(fwidth(roofPoint)));
+   diffuseColor.rgb*=1.+detail*(.18*tile-.22*(1.-smoothstep(.0,.19,tile))-.14*(1.-smoothstep(.0,.12,seam)));
+  `)
+ }
+ const activity=play&&life({root,camp,game:play.game,grid,scene,renderer,camera,sample,paint,draw,save:play.save,demo:play.demo})
+ // The far end of a route fades into the sky in the approach view.
+ const haze=new T.Fog(scene.background,143,153)
+ let approach
+ activity?.onGate(({x,z,dx=0,dz=-1})=>{
+  cancelAnimationFrame(orbitFrame)
+  const outward=new T.Vector3(dx,0,dz).normalize()
+  approach={x,z,outward}
+  controls.target.set(x,sample(x,z),z).addScaledVector(outward,1.8)
+  const delta=new T.Vector3(-outward.x+.24*outward.z,.52,-outward.z-.24*outward.x)
+  camera.position.copy(controls.target).add(delta.setLength(140))
+  camera.zoom=.665;camera.updateProjectionMatrix();controls.update();refresh()
+ })
+ const links=new Set(site.bridges.flat())
+ const trees=[]
+ if(!preview)for(const lot of grid.lots){
+  const {i,r,x,z,corners}=lot
+  if(field.water[r]||links.has(r)||Math.hypot(x-X(anchor),z-Y(anchor))<=2)continue
+  const plants=plantsFor(scape,lot,r,rand(i+7),field.h)
+  if(plants.length)trees.push({i,x,z,near:[...new Set(corners.flatMap(v=>v.faces))],plants,tone:soilColor(scape,r,false)})
+ }
+ // Keep the forest between edits. Only rebuild tiles affected by the
+ // footprint of a new building, a removal, or a boulevard median.
+ const woods=new Map(),treeTiles=new Map(),dirty=new Set()
+ for(const tree of trees){
+  const key=Math.floor(tree.x/12)+100*Math.floor(tree.z/12)
+  if(!woods.has(key))woods.set(key,{group:new T.Group(),list:[],x:12*Math.floor(tree.x/12)+6,z:12*Math.floor(tree.z/12)+6,detailed:false})
+  const tile=woods.get(key)
+  tile.list.push(tree);dirty.add(tile)
+  for(const i of tree.near){
+   if(!treeTiles.has(i))treeTiles.set(i,new Set())
+   treeTiles.get(i).add(tile)
+  }
+ }
+ let occupied=new Map()
+ function updateForest(cells){
+  const next=new Map(Object.keys(cells).map(i=>[+i,cells[i].id]))
+  for(const [i,id] of occupied)if(next.get(i)!==id)for(const t of treeTiles.get(i)??[])dirty.add(t)
+  for(const [i,id] of next)if(occupied.get(i)!==id)for(const t of treeTiles.get(i)??[])dirty.add(t)
+  occupied=next
+ }
+ // The whole map keeps cheap silhouettes. Only materialise the nearby
+ // crowns, branches and scree. A second radius keeps panning across a
+ // tile boundary from repeatedly allocating and evicting the same tile.
+ function forestWindow(distant){
+  const {x,z}=controls.target
+  const range=12+Math.hypot(camera.right,4/Math.max(.22,Math.cos(controls.getPolarAngle())))/camera.zoom
+  if(!distant)for(const tile of woods.values()){
+   const detailed=(tile.x-x)**2+(tile.z-z)**2<(range+(tile.detailed?14:0))**2
+   if(tile.detailed===detailed)continue
+   tile.detailed=detailed
+   dirty.add(tile)
+  }
+  if(!dirty.size)return
+  renderer.shadowMap.needsUpdate=true
+  for(const {group,list,detailed} of dirty){
+   group.userData.coarse=!detailed
+   recycle(group)
+   for(const {i,near,plants,tone} of list){
+    if(occupied.has(i)||near.some(j=>occupied.get(j)==='boulevard'))continue
+    const emit=(shape,x,y,z,w,h,d,color,angle,roll,detail)=>{
+     if(detailed||detail==='far')real.add(shape,x,y,z,w,h,d,color,angle,roll,-2-i,detail)
+    }
+    for(const p of plants){
+     if(p.relief&&p.s>.75&&near.some(j=>occupied.has(j)))continue
+     const y=sample(p.x,p.z)
+     if(p.species)drawTree(emit,p.species,p.x,y,p.z,p.s,p.seed)
+     else drawRelief(emit,p.relief,p.x,y,p.z,p.s,p.seed,tone,p.angle)
+    }
+   }
+   real.flush(group)
+   if(!group.parent)forest.add(group)
+  }
+  dirty.clear()
+ }
+ function wallSegments(l,cell,posts){
+  active=-1
+  for(const [p,q] of cell.spans??[]){
+   const len=Math.hypot(q.x-p.x,q.z-p.z),a=sample(p.x,p.z),b=sample(q.x,q.z)
+   const angle=Math.atan2(p.z-q.z,q.x-p.x),slope=Math.atan2(b-a,len)
+   const beam=(base,h,w,col)=>put(0,(p.x+q.x)/2,(a+b)/2+base,(p.z+q.z)/2,Math.hypot(len,b-a)+.012,h,w,col,angle,slope)
+   beam(-.2,.66,.17,0x9d8b74);beam(.46,.064,.2,0xdbc9a7)
+   const pier=v=>{
+    const k=Math.round(v.x*8)+2048*Math.round(v.z*8)
+    if(posts.has(k))return
+    posts.add(k)
+    put(6,v.x,sample(v.x,v.z)-.12,v.z,.207,.68,.207,0xb9a484)
+   }
+   if(p.d==null){pier(p);pier(q);continue}
+   // Corners always, then a pier every 1.4 parcels along the stroke.
+   for(const v of [p,q])if(v.end)pier(v)
+   for(let d=Math.ceil(Math.min(p.d,q.d)/1.4+1e-6)*1.4;d<Math.max(p.d,q.d)-1e-6;d+=1.4){
+    const t=(d-p.d)/(q.d-p.d)
+    if(t>.02&&t<.98)pier({x:p.x+(q.x-p.x)*t,z:p.z+(q.z-p.z)*t})
+   }
+  }
+  l.edges.forEach((e,j)=>{
+   if(!(cell.edges&(1<<j)))return
+   const {p,q}=e,dx=q.x-p.x,dz=q.z-p.z,len=Math.hypot(dx,dz)
+   const a=sample(p.x,p.z),b=sample(q.x,q.z),angle=Math.atan2(-dz,dx),slope=Math.atan2(b-a,len)
+   const block=(y,h,d,color)=>put(0,(p.x+q.x)/2,(a+b)/2+y,(p.z+q.z)/2,Math.hypot(len,b-a)+.03,h,d,color,angle,slope)
+   block(-.14,.58,.156,0x968370);block(.415,.062,.196,0xdac7a1)
+   for(const v of [p,q])if(!posts.has(v)){
+    posts.add(v)
+    const h=sample(v.x,v.z)
+    box(v.x,h-.1,v.z,.223,.63,.223,0xb49c7e,angle)
+    box(v.x,h+.51,v.z,.267,.075,.267,0xe2d1ad,angle)
+   }
+  })
+ }
+ function mine(i,id,h){
+  const x=X(i),z=Y(i),y=height[i]
+  const gold=id==='gold',level=Math.min(h,7),timber=0x674630
+  box(x,y-.18,z,1,.25,1,gold?0x77604a:0x817867)
+  for(let j=0;j<level;j++){
+   const w=.93-.052*j
+   box(x,y+.07+j*.084,z-.38+j*.027,w,.09,.23,gold?0x907352:0xa9a08d)
+   for(const s of [-1,1])box(x+s*w*.41,y+.07+j*.084,z-.16,.14,.09,.43,gold?0x76614d:0x948978)
+  }
+  for(let j=0;j<7;j++){
+   const a=j*1.47,r=.295
+   put(12+j%3,x+Math.cos(a)*r,y+.047,z+Math.sin(a)*r,.22,.13+rand(i+j)*.18,.21,gold?0xb28a47:0xbcb8a5,a)
+   if(gold&&j%2)put(5,x+Math.cos(a)*r,y+.17,z+Math.sin(a)*r,.095,.12,.09,0xffc64b,a)
+  }
+  const top=y+.56+.095*level
+  for(const s of [-1,1]){
+   box(x+s*.215,y,z,.071,top-y,.083,timber)
+   box(x+s*.086,y+.088,z+.26,.023,.025,.47,0x4f4a42)
+  }
+  box(x,top,z,.66,.071,.124,timber)
+  box(x,top-.23,z,.017,.23,.017,0x392e26)
+  box(x,top-.29,z,.135,.085,.125,0x96603b)
+  if(level>=2||gold){
+   box(x,y+.126,z+.31,.225,.112,.19,timber)
+   put(5,x,y+.199,z+.31,.192,.096,.16,gold?0xd6a035:0xbeb8aa)
+   put(4,x,top+.066,z,.74,.15,.36,gold?0x495260:0xab5435)
+  }
+  if(level>=4)for(let j=0;j<6;j++)box(x-.216,y+.14+j*.13,z+.055,.164,.024,.035,0xe1b077)
+ }
+ function refreshStreets(cells){
+  active=-1
+  recycle(streets)
+  for(const [a,b] of site.bridges){
+   const dx=X(b)-X(a),dz=Y(b)-Y(a),len=Math.hypot(dx,dz),r=Math.atan2(-dz,dx),top=Math.max(source[a],source[b])+.21
+   // Same timber as a built bridge: stringer, plank deck, posts and rails.
+   box(X(a)+dx/2,top-.17,Y(a)+dz/2,len+.65,.15,.5,0x885435,r)
+   box(X(a)+dx/2,top-.03,Y(a)+dz/2,len+.65,.04,.46,0xc39261,r)
+   for(let j=1;j<len;j+=2){
+    const x=X(a)+dx*j/len,z=Y(a)+dz*j/len
+    box(x,top-1.3,z,.16,1.15,.4,0x918371,r)
+   }
+   for(const sign of [-1,1]){
+    const ox=sign*.23*dz/len,oz=-sign*.23*dx/len
+    box(X(a)+dx/2+ox,top+.17,Y(a)+dz/2+oz,len+.65,.033,.035,0xd9ad76,r)
+    for(let j=0;j<=len+.3;j+=.9){
+     const t=Math.min(1,j/len)
+     box(X(a)+dx*t+ox,top,Y(a)+dz*t+oz,.05,.2,.05,0x63412d,r)
+    }
+   }
+  }
+  const posts=new Set()
+  for(const key of Object.keys(cells)){
+   const i=+key,l=grid.lots[i],cell=cells[i]
+   const x=X(i),z=Y(i),y=height[i]
+   if(cell.zone!=null)continue
+   active=i
+   const {id,h}=cell
+   if(waterfront(id)){active=-1;drawDeck(cell,cells,sample,put);continue}
+   if(isStreet(id)){landscaping(i,cell,cells);continue}
+   if(id==='wall'){wallSegments(l,cell,posts);continue}
+   if(id==='garden'){
+    // Kitchen plot level with the ground: box edging, earthed-up rows.
+    box(x,y-.06,z,.94,.08,.94,0x7a5940)
+    for(const s of [-1,1]){box(x+s*.44,y-.02,z,.07,.09,.94,0x56723a);box(x,y-.02,z+s*.44,.94,.09,.07,0x56723a)}
+    for(let j=-1;j<=1;j++){
+     box(x+j*.26,y-.01,z,.17,.04,.72,0x6d4f37)
+     for(let n=-1;n<=1;n++){
+      const g=rand(i*7+j*3+n)
+      put(5,x+j*.26,y+.02,z+n*.23,.15+.04*g,.1+.04*g,.15+.04*g,[0x7f9a4a,0x8fa58a,0x6d8c3f][(j+1+i)%3],g*3)
+     }
+    }
+    continue
+   }
+   if(id==='port'){
+    active=-1
+    const dx=X(cell.shore)-l.x,dz=Y(cell.shore)-l.z,len=Math.hypot(dx,dz)
+    const u=dx/len,v=dz/len,angle=Math.atan2(-v,u)
+    const piece=(a,b,h,w,t,d,color,shape=0)=>put(shape,l.x+a*u-b*v,y+h,l.z+a*v+b*u,w,t,d,color,angle)
+    if(h>=2){
+     for(let j=0;j<9;j++)piece(.25+j*.085,-.43,.08,.083,.055,.29,j%2?0xc59660:0x96623d)
+     for(let j=0;j<3;j++)piece(.39+j*.2,-.53,-.45,.07,.72,.07,0x64412c)
+     piece(-.17,.19,.44,.49,.32,.425,0xf0cc92)
+     for(let j=-1;j<=1;j++)piece(-.17+j*.142,-.03,.55,.085,.14,.018,0x25494b)
+    }
+    if(h>=3){
+     piece(-.35,-.31,.08,.26,.94,.26,0xe7d3ad,6)
+     for(const b of [.42,.77])piece(-.35,-.31,b,.272,.106,.272,0xae4934,6)
+     piece(-.35,-.31,1,.33,.06,.33,0x4d5656,6)
+     piece(-.35,-.31,1.06,.19,.19,.19,0xffcd5f,6)
+     piece(-.35,-.31,1.25,.31,.17,.31,0x923a2a,10)
+    }
+    if(h===4){
+     piece(.25,.4,.08,.79,.31,.26,0xebc498)
+     piece(.25,.4,.39,.86,.135,.31,0x416165,4)
+     for(let j=0;j<4;j++)piece(j*.18,.259,.12,.122,.2,.018,0x345154)
+    }
+    piece(0,0,-.21,.94,.29,.93,0x998e79)
+    for(let k=0;k<10;k++)piece(.14+k*len*.064,0,.08,.067*len,.055,.45,k%2?0xc38c55:0xb67e48)
+    for(const j of [-1,1])for(const a of [.11,.62*len])piece(a,.22*j,-.26,.065,.55,.065,0x674630)
+    piece(-.17,.19,.08,.48,.36,.42,0xf3daac)
+    piece(-.17,.19,h>=2?.76:.44,.58,.18,.53,0xb34c32,4)
+    piece(.076,.19,.09,.019,.255,.21,0x335758)
+    for(const j of [-1,1])piece(-.17+j*.13,-.024,.24,.09,.12,.017,0x395766)
+    piece(.12,-.31,.08,.08,.83,.08,0x795134)
+    piece(.33,-.31,.84,.57,.064,.066,0xb37740)
+    piece(.56,-.31,.52,.015,.33,.015,0x493c30)
+    for(let j=0;j<2;j++)piece(-.33+j*.2,-.24,.08,.18,.19,.18,0xbe793c)
+    continue
+   }
+   if(id==='quarry'||id==='gold'){
+    mine(i,id,h)
+    continue
+   }
+  }
+  active=-1
+  for(const {x,z,water} of activity?.gates()??[]){
+   if(water)continue
+   const h=sample(x,z)
+   box(x,h-.08,z,.064,.66,.064,0x714831)
+   box(x,h+.43,z,.56,.16,.062,0x2a5348)
+   box(x,h+.59,z,.59,.03,.08,0xe9c782)
+  }
+  real.flush(streets)
+  courtyards(cells)
+ }
+ // Ground inside a closed wall: raked gravel, cut exactly along the wall.
+ const yardMat=new T.MeshLambertMaterial({vertexColors:true,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4})
+ let yard=null
+ function courtyards(cells){
+  if(yard){objects.remove(yard);yard.geometry.dispose();yard=null}
+  const fill=enclosures(grid,cells)
+  if(!fill.length)return
+  const position=[],color=[],normal=[],tone=new T.Color()
+  for(const {lot,points} of fill){
+   const at=p=>{
+    const shade=.975+.025*Math.sin(p.x*1.7+p.z*.9)*Math.sin(p.z*1.3-p.x*.6)
+    tone.setRGB(.7*shade,.62*shade,.48*shade,T.SRGBColorSpace)
+    position.push(p.x,sample(p.x,p.z)+.012,p.z);normal.push(0,1,0);color.push(tone.r,tone.g,tone.b)
+   }
+   for(let k=1;k<points.length-1;k++){at(points[0]);at(points[k+1]);at(points[k])}
+  }
+  const geo=new T.BufferGeometry()
+  geo.setAttribute('position',new T.Float32BufferAttribute(position,3))
+  geo.setAttribute('normal',new T.Float32BufferAttribute(normal,3))
+  geo.setAttribute('color',new T.Float32BufferAttribute(color,3))
+  yard=new T.Mesh(geo,yardMat)
+  yard.receiveShadow=true;yard.raycast=()=>{}
+  objects.add(yard)
+ }
+ let buildingCache=new Map()
+ function refreshBuildings(){
+  recycle(buildings)
+  for(const m of [...walls,...roofs])m.geometry.dispose()
+  walls=roofs=[];roofMesh=null;shell.length=owners.length=0
+  buildShell=true
+  // A building depends only on its own lots, the ring of lots around it
+  // and the camp style. Unchanged buildings replay their cached parts.
+  const next=new Map(),theme=camp.style+'/'+camp.code+'/'+camp.center
+  const roof=architecture(camp,height,put,box,grid,i=>active=i,(group,generate,positions,colors)=>{
+   const ring=new Set()
+   for(const i of group)for(const v of grid.lots[i].corners)for(const j of v.faces)ring.add(j)
+   let key=theme+'|'+group.join(',')+'|'
+   for(const j of [...ring].sort((a,b)=>a-b))if(cells[j])key+=j+JSON.stringify(cells[j])
+   let cached=buildingCache.get(key)
+   if(cached){
+    real.replay(cached.part)
+    for(const v of cached.positions)positions.push(v)
+    for(const v of cached.colors)colors.push(v)
+    for(const v of cached.shell)shell.push(v)
+    for(const v of cached.owners)owners.push(v)
+   }else{
+    const p=positions.length,s=shell.length,o=owners.length
+    real.record();generate()
+    cached={part:real.stop(),positions:positions.slice(p),colors:colors.slice(p),shell:shell.slice(s),owners:owners.slice(o)}
+    real.replay(cached.part)
+   }
+   next.set(key,cached)
+  })
+  buildingCache=next
+  buildShell=false
+  if(roof){
+   const mesh=roofMesh=new T.Mesh(roof,roofMat)
+   mesh.castShadow=mesh.receiveShadow=true
+   buildings.add(mesh)
+   roofs=pickSectors(roof.index?roof.toNonIndexed().attributes.position.array:roof.attributes.position.array,pickMaterial,'roof')
+  }
+  if(shell.length)walls=pickSectors(shell,pickMaterial,'wall')
+  real.flush(buildings)
+ }
+ let lastStyle
+ function redraw(change){
+  if(change==='post'||change==='day'&&activity?.gates().some(g=>g.water))activity?.connections()
+  activity?.population()
+  const styleChanged=lastStyle!==camp.style
+  lastStyle=camp.style
+  // Edits in the free workshop can replace the entire layout. During play
+  // a new day only invalidates projects which actually received supplies.
+  if(change!=='day'){
+   const display=approaches(camp,grid)
+   updateForest(display)
+   paint.repaint(null,display)
+   if(!isZone(change))refreshStreets(display)
+   if(styleChanged||(!isStreet(change)&&!isZone(change)&&change!=='wall'))refreshBuildings()
+  }
+  for(const [zone,{group}] of plots)if(!camp.zones?.[zone.lots[0]]||camp.zones[zone.lots[0]]!==zone){
+   objects.remove(group);releaseGroup(group);plots.delete(zone)
+  }
+  for(const zone of Object.values(camp.zones??{})){
+   const cached=plots.get(zone)
+   if(!styleChanged&&cached?.done===zone.done)continue
+   const group=cached?.group??new T.Group()
+   if(cached)recycle(group)
+   else objects.add(group)
+   landscapes({...camp,zones:[zone]},grid,height,put,i=>active=i,{sample,add(geo){
+    const surface=new T.Mesh(geo,lawn)
+    surface.receiveShadow=true;group.add(surface)
+   }})
+   real.flush(group)
+   if(zone.id==='monument')for(const mesh of group.children)mesh.material=warp.masonry
+   plots.set(zone,{group,done:zone.done})
+  }
+  renderer.shadowMap.needsUpdate=true
+  draw()
+ }
+ // Snap the shadow map to a neighborhood. Camera motion within it and
+ // pointer previews reuse the cached depth pass.
+ function lightWindow(){
+  const x=Math.round(controls.target.x/12)*12,z=Math.round(controls.target.z/12)*12
+  const span=Math.min(85,Math.ceil((Math.hypot(camera.right,4)/camera.zoom+15)/12)*12)
+  const shadow=sun.shadow.camera
+  if(x===sun.target.position.x&&z===sun.target.position.z&&span===shadow.right)return
+  sun.target.position.set(x,0,z);sun.position.set(x-36,67,z+32)
+  Object.assign(shadow,{left:-span,right:span,top:span,bottom:-span})
+  shadow.updateProjectionMatrix()
+  renderer.shadowMap.needsUpdate=true
+ }
+ let frame=0,far,fine
+ function draw(){
+  if(frame)return
+  frame=requestAnimationFrame(()=>{
+   frame=0
+   const distant=camera.zoom<.245
+   if(approach){
+    const d=controls.target.distanceTo(camera.position)
+    const foggy=!distant&&Math.hypot(approach.x-controls.target.x,approach.z-controls.target.z)<5&&
+     approach.outward.dot(controls.target.clone().sub(camera.position))>.61*d
+    scene.fog=foggy?haze:null
+    if(!foggy)approach=null
+   }
+   forestWindow(distant)
+   if(far!==distant||fine!==(camera.zoom>1.12)){far=distant;fine=camera.zoom>1.12;renderer.shadowMap.needsUpdate=true}
+   if(renderer.shadowMap.needsUpdate)for(const parent of [forest,objects])parent.traverse(mesh=>{
+    const d=mesh.userData.detail
+    if(d)mesh.visible=d==='far'?far||mesh.parent.userData.coarse===true:d==='fine'?fine:!far
+   })
+   sun.castShadow=!far
+   if(!far)lightWindow()
+   if(activity)activity.show(true)
+   else renderer.render(scene,camera)
+  })
+ }
+ let districtIndex=0
+ function focus(all=false,hub=0){
+  cancelAnimationFrame(orbitFrame)
+  districtIndex=hub
+  const i=grid.hubs[hub],l=grid.lots[i]
+  controls.target.set(l.x,height[i],l.z)
+  let span=all?122:hub?14:8.5
+  if(preview&&Object.keys(cells).length){
+   const list=Object.keys(cells).map(k=>grid.lots[k]),xs=list.map(l=>l.x),zs=list.map(l=>l.z)
+   const width=Math.max(...xs)-Math.min(...xs)+1,depth=Math.max(...zs)-Math.min(...zs)+1
+   const h=Math.max(...Object.values(cells).map(c=>c.h))
+   controls.target.set((Math.min(...xs)+Math.max(...xs))/2,.28*h+.13,(Math.min(...zs)+Math.max(...zs))/2)
+   span=(1.3+.85*(width+depth)+.48*h)*Math.max(1,.95*root.clientHeight/root.clientWidth)
+   const projects=Object.values(camp.zones??{})
+   const zone=projects[0]
+   if(zone?.id==='monument'){
+    const rise=monumentSize(zone.width,zone.depth).height
+    controls.target.y=rise*(zone.kind==='plaza'?.13:zone.kind==='cathedral'?.56:.4)
+    span=Math.max(span,rise*2.04)
+   }
+   if(camp.demo)span=10.8*Math.max(1,1.25*root.clientHeight/root.clientWidth)
+   if(projects.length>1){
+    span=Math.max(15,24*root.clientHeight/root.clientWidth)
+    controls.target.y=zone.id==='monument'?3.1:.6
+   }
+  }
+  camera.zoom=8/span
+  camera.position.copy(controls.target).add((all?new T.Vector3(0,1,.13):new T.Vector3(.58,.98,.86)).setLength(140))
+  camera.updateProjectionMatrix();controls.update();draw()
+ }
+ const guideMat=new T.MeshBasicMaterial({color:0xffbd40,depthTest:false,transparent:true,opacity:.94})
+ const guide=new T.Mesh(shapes[0],guideMat),dot=new T.Mesh(shapes[2],guideMat)
+ guide.visible=dot.visible=false;guide.renderOrder=dot.renderOrder=10
+ scene.add(guide,dot)
+ const ray=new T.Raycaster(),pointer=new T.Vector2()
+ function pick(e){
+  const r=canvas.getBoundingClientRect()
+  pointer.set(2*(e.clientX-r.left)/r.width-1,1-2*(e.clientY-r.top)/r.height)
+  ray.setFromCamera(pointer,camera)
+  const tiles=ground.filter(t=>ray.ray.intersectsBox(t.geometry.boundingBox))
+  const erase=erasing||e.button===2||e.altKey||tool().id==='remove'
+  if(erase||!routed(tool().id))for(const m of [...roofs,...walls])if(ray.ray.intersectsBox(m.geometry.boundingBox))tiles.push(m)
+  const hit=ray.intersectObjects(tiles,false)[0]
+  // A spire can obscure a street several lots behind it. Only test the
+  // visible, world-space pieces of a plot when using the eraser.
+  if(erase){
+   let nearest=hit?.distance??Infinity,plotHit
+   for(const [zone,{group}] of plots){
+    for(const mesh of group.children){
+     if(!mesh.visible||mesh.boundingSphere&&!ray.ray.intersectsSphere(mesh.boundingSphere))continue
+     for(const part of ray.intersectObject(mesh,false)){
+      if(part.distance>=nearest)break
+      if(mesh.isInstancedMesh&&mesh.geometry.attributes.lotIndex.getX(part.instanceId)>=0)continue
+      const {x,z}=part.point
+      plotHit={i:zone.lots[0],edge:null,x,z}
+      nearest=part.distance
+      break
+     }
+    }
+   }
+   if(plotHit)return plotHit
+  }
+  if(!hit)return null
+  const {x,z}=hit.point
+  const kind=hit.object.userData.owner
+  const i=kind==='wall'?owners[hit.object.userData.faces[hit.faceIndex]]:kind==='roof'?grid.nearest(x,z):hit.object.userData.lots[Math.floor(hit.faceIndex/4)].i
+  const edges=grid.lots[i].edges
+  const edge=edges.reduce((a,b)=>edgeDistance(a,x,z)<edgeDistance(b,x,z)?a:b)
+  return {i,edge,x,z}
+ }
+ const tip=new T.Mesh(shapes[2],guideMat)
+ tip.visible=false;tip.renderOrder=10;scene.add(tip)
+ const status=document.createElement('div')
+ status.className='estimate';status.setAttribute('role','status');root.append(status)
+ let excluded
+ let start,last,painting=false,origin,destination,plan,right,erasing=false
+ const erased=new Set()
+ const routed=id=>isLine(id)||waterfront(id)||isStreet(id)&&tool().linear
+ const pointAt=(hit,id)=>{
+  const lot=grid.lots[hit.i]
+  if(id==='wall')return hit
+  if(!isLine(id))return lot
+  const distance=v=>(v.x-hit.x)**2+(v.z-hit.z)**2
+  return lot.corners.reduce((a,b)=>distance(a)<distance(b)?a:b)
+ }
+ function marker(mesh,v){
+  mesh.visible=!!v
+  if(v){
+   mesh.position.set(v.x,sample(v.x,v.z)+.11,v.z)
+   mesh.scale.setScalar(Math.min(.7,.17/Math.min(1,camera.zoom)))
+  }
+ }
+ function resetPlan(){
+  releaseGroup(ghosts);paint.clear()
+  status.textContent='';status.classList.remove('invalid')
+  destination=plan=null
+ }
+ function estimate(end,t){
+  resetPlan()
+  destination=end
+  const {id}=t,posts=new Set()
+  let text='',error=''
+  target=ghost
+  if(routed(id)){
+   plan=id==='wall'?freeWall(grid,cells,origin,end):waterfront(id)?crossing(camp,grid,origin,end,id,play.game.rules.span,excluded??=neighbours(camp,play.game.camps).blocked):(isLine(id)?traceLine:traceStreet)(grid,cells,origin,end,id)
+   if(id==='bridge'&&plan.count){
+    const a=sample(origin.x,origin.z),b=sample(end.x,end.z)
+    for(const cell of Object.values(plan.patch)){
+     const p=cell.point,t=Math.hypot(p.x-origin.x,p.z-origin.z)/Math.hypot(end.x-origin.x,end.z-origin.z)
+     p.deck=a+(b-a)*t+.085+Math.sin(Math.PI*t)*.36
+    }
+   }
+   const quote=t.quote(plan)
+   error=quote.error
+   if(plan.count){
+    text=plan.count+' tronçon'+(plan.count>1?'s':'')+' · '+t.price(quote)
+    const draft=Object.assign(Object.create(cells),plan.patch)
+    if(isStreet(id))paint.repaint(plan.patch)
+    else paint.mark(Object.keys(plan.patch))
+    for(const [key,cell] of Object.entries(plan.patch)){
+     active=+key
+     const delta={...cell,edges:cell.edges&~(cells[key]?.edges||0)}
+     if(waterfront(id)){active=-1;drawDeck(cell,draft,sample,put)}
+     else if(id==='wall')wallSegments(grid.lots[key],delta,posts)
+     else landscaping(+key,delta,draft)
+    }
+   }
+  }else{
+   plan=zonePlan(grid,cells,origin,end,id,t.kind,t.unit)
+   error=plan.error
+   const [cols,rows]=divisions(plan),n=cols*rows
+   const extra=n===1?'':' · '+n+(plan.kind==='plaza'?' places':' édifices')
+   text=zoneName(plan)+' · '+plan.width+' × '+plan.depth+extra+' · '+plan.days+' j · '+t.price(plan)
+   paint.mark(plan.lots)
+   if(!error&&plan.lots.length<=196){
+    landscapes({...camp,zones:[{...plan,done:plan.days}]},grid,height,put,i=>active=i,{sample,add:geo=>ghosts.add(new T.Mesh(geo,futureLawn))})
+   }
+  }
+  ghost.flush(ghosts,true);target=real;active=-1
+  const color=error?0xf26347:0xffcf6c
+  guideMat.color.set(color);paint.tint.set(color)
+  ghostMat.depthTest=id!=='wall'
+  ghostMat.color.set(error?0xff603b:0xffffff)
+  status.classList.toggle('invalid',!!error)
+  status.textContent=[text,error||'Cliquer pour confirmer'].filter(Boolean).join('  ·  ')
+ }
+ function highlight(hit){
+  last=hit
+  const t=tool(),{id}=t,i=hit?.i,e=hit?.edge
+  if(hit)paint.cursor.set(hit.x,hit.z,1);else paint.cursor.z=0
+  marker(dot,origin)
+  if(id==='nav')paint.cursor.z=0
+  const end=hit&&pointAt(hit,id)
+  marker(tip,isLine(id)&&end)
+  guide.visible=false
+  paint.hover.set(-1,-1,-1,-1)
+  if(origin&&end&&!(isLine(id)&&end===origin)){
+   if(destination!==end)estimate(end,t)
+   draw();return
+  }
+  if(id!=='port')resetPlan()
+  else{status.textContent='';status.classList.remove('invalid')}
+  const dock=id==='port'&&berth(camp,grid.lots[i])
+  const free=id==='port'?dock&&!cells[i]&&portOf(camp)==null:id==='remove'?!!cells[i]:grid.lots[i]?.open&&(!(isStreet(id)||isZone(id))||!cells[i])
+  const color=free||isLine(id)?0xffcc60:0xe7653f
+  paint.tint.set(color);guideMat.color.set(color)
+  if(e&&id==='remove'&&['wall','boulevard'].some(k=>hasEdge(cells,e,k))){
+   guide.visible=true
+   const {p,q}=e,dx=q.x-p.x,dz=q.z-p.z
+   guide.position.set((p.x+q.x)/2,(sample(p.x,p.z)+sample(q.x,q.z))/2+.09,(p.z+q.z)/2)
+   guide.rotation.y=Math.atan2(-dz,dx);guide.scale.set(Math.hypot(dx,dz),.048,.092)
+  }
+  if(origin)status.textContent='Choisis le second point · Échap pour annuler'
+  else if(isLine(id)&&end)status.textContent='Cliquer pour fixer le départ'
+  else if(i!=null){
+   if(id!=='nav')paint.hover.x=i
+   const zone=camp.zones?.[cells[i]?.zone]
+   if(id==='port'){
+    status.textContent=cells[i]?.id==='port'?'Port niveau '+cells[i].h+(cells[i].h<4?' · Cliquer pour agrandir':' · Maximum'):free?'Construire le port · Relie le quai à une rue':'Choisis une rive libre sur la mer ou un fleuve large'
+    status.classList.toggle('invalid',!free&&cells[i]?.id!=='port')
+   }else if(id==='quarry'&&!cells[i]){
+    const missing=t.unit.findIndex((v,j)=>v>camp.stock[j])
+    status.textContent=!free?'Carrière · Terrain non constructible':missing>=0?'Carrière · Réserves insuffisantes':'Construire la carrière · '+t.price({cost:t.unit})
+    status.classList.toggle('invalid',!free||missing>=0)
+    if(free){
+     target=ghost;active=i;mine(i,id,1)
+     ghost.flush(ghosts,true);target=real;active=-1
+     ghostMat.depthTest=true;ghostMat.color.set(missing>=0?0xff603b:0xffffff)
+    }
+   }else if(zone){
+    status.textContent=zoneName(zone)+' · '+zone.done+' / '+zone.days+' j'+(id==='remove'?' · Retirer toute la zone':'')
+    if(id==='remove')paint.mark(zone.lots)
+   }else if(isZone(id)&&!free){
+    status.textContent='Départ indisponible · Choisis une case libre'
+    status.classList.add('invalid')
+   }else if(cells[i]&&id!=='nav'&&!routed(id)&&!isZone(id)){
+    const c=cells[i]
+    const remove=passage(grid,cells,i)?'Percer un porche':isStreet(c.id)||isLine(c.id)?'Retirer la voie':'Retirer un niveau'
+    if(id==='remove')status.textContent=remove
+    else{
+     const shop=isShop(c.id)
+     const title=shop?shopTitle(c)+(c.h>1?' · '+(c.homes?'Logement':shopLevel(c.id,c.h-1)):'')+'   /   ':''
+     let next=''
+     if(!isStreet(c.id)&&!isLine(c.id)&&!isStreet(id)){
+      if(c.h>=(play?.game.rules.floors??7))next='Maximum atteint'
+      else if(shop&&id==='home')next='Ajouter un logement'
+      else if(id&&id!==c.id)next='Bâtiment incompatible'
+      else if(shop&&c.homes)next='Logement au sommet'
+      else next=shop?shopLevel(c.id,c.h):'Surélever'
+     }
+     status.textContent=title+(next?'Gauche · '+next+'   /   ':'')+'Droit · '+remove
+    }
+   }else if(activity&&id!=='remove')status.textContent=activity.info(i)
+  }
+  if(id!=='nav'||!hit)draw()
+ }
+ function refresh(){origin=null;resetPlan();highlight(null)}
+ function stroke(hit,first){
+  if(erasing){
+   if(!hit)return
+   const {i,edge}=hit
+   const segment=edge&&['wall','boulevard'].some(id=>hasEdge(cells,edge,id))
+   const key=segment?'edge'+edge.id:'lot'+i
+   if(erased.has(key)||!segment&&!cells[i])return
+   if(!segment&&isLine(cells[i]?.id)&&!first)return
+   erased.add(key)
+   onBuild(i,grid,edge,null,true)
+   return
+  }
+  if(!hit||!first&&last?.i===hit.i)return
+  const lots=first||!last?[hit.i]:walk(grid,last.i,hit.i,j=>grid.lots[j].open&&!cells[j])
+  if(lots.length)onBuild(lots,grid)
+ }
+ function click(hit,chain=false){
+  const {id}=tool()
+  if(id==='nav')return
+  if(!routed(id)&&!isZone(id)){
+   if(onBuild(hit?.i??-1,grid,hit?.edge))highlight(hit)
+   return
+  }
+  if(!hit)return
+  const end=pointAt(hit,id)
+  if(!origin){
+   if(id==='wall'?!grid.lots[end.i].open:isLine(id)?!end.faces.some(j=>grid.lots[j].open):!end.open||cells[end.i]&&!(isStreet(id)&&isStreet(cells[end.i].id))){
+    status.textContent='Départ indisponible';return
+   }
+   origin=end
+   if(routed(id)){highlight(null);return}
+   highlight(hit);return
+  }
+  highlight(hit)
+  if(plan&&onBuild(hit.i,grid,hit.edge,plan)){
+   refresh()
+   if(chain&&routed(id)){origin=end;highlight(null)}
+  }
+ }
+ canvas.addEventListener('pointerdown',e=>{
+  if(e.button===2)right=[e.clientX,e.clientY]
+  if(e.button!==0)return
+  controls.mouseButtons.LEFT=T.MOUSE.PAN
+  start=[e.clientX,e.clientY]
+  erasing=!preview&&(tool().id==='remove'||e.altKey)&&!e.shiftKey
+  const freehand=isStreet(tool().id)&&!routed(tool().id)&&!e.shiftKey
+  painting=erasing||freehand
+  if(erasing){refresh();erased.clear()}
+  if(painting){
+   play?.begin();e.stopImmediatePropagation();canvas.setPointerCapture(e.pointerId)
+   const hit=pick(e)
+   if(erasing||!cells[hit?.i])stroke(hit,true)
+   highlight(hit)
+  }
+ },true)
+ const unmoved=(p,e)=>p&&Math.hypot(e.clientX-p[0],e.clientY-p[1])<5
+ canvas.onpointerup=e=>{
+  if(e.button===2&&unmoved(right,e)){
+   const id=tool().id
+   if(origin||id==='nav')refresh()
+   else{
+    const hit=pick(e)
+    if(hit&&cells[hit.i]&&onBuild(hit.i,grid,hit.edge,null,true))highlight(hit)
+   }
+  }
+  if(!painting&&e.button===0&&unmoved(start,e)){
+   const id=tool().id
+   if(!e.shiftKey||origin&&routed(id))click(pick(e),e.shiftKey)
+  }
+  if(painting)play?.end()
+  painting=erasing=false;start=right=null
+ }
+ canvas.onpointercancel=()=>{if(painting)play?.end();painting=erasing=false;start=right=null;refresh()}
+ // Some browsers report several moves per frame. Hovering casts at most
+ // one ray per frame: the first move at once, the latest one at the next
+ // frame. Strokes stay exact.
+ let hoverEvent=null,hoverFrame=0
+ function hover(e){
+  const hit=pick(e),id=tool().id
+  if(hit?.i===last?.i){
+   if(!hit||id==='nav')return
+   if(isLine(id)?pointAt(hit,id)===pointAt(last,id):id!=='remove'||hit.edge===last.edge)return
+  }
+  highlight(hit)
+ }
+ canvas.onpointerleave=()=>{cancelAnimationFrame(hoverFrame);hoverFrame=0;hoverEvent=null;highlight(null)}
+ canvas.onpointermove=e=>{
+  if(e.buttons&&!painting)return
+  if(painting){
+   const hit=pick(e)
+   if(e.buttons===1)stroke(hit,false)
+   highlight(hit);return
+  }
+  if(hoverFrame){hoverEvent=e;return}
+  hover(e)
+  hoverFrame=requestAnimationFrame(()=>{
+   hoverFrame=0
+   const next=hoverEvent;hoverEvent=null
+   if(next)hover(next)
+  })
+ }
+ const arrows=new Set()
+ let panFrame=0,panTime=0
+ function pan(t){
+  panFrame=0
+  if(!arrows.size||document.querySelector('dialog[open]')||!!document.querySelector('.studio')!==preview){arrows.clear();return}
+  const dx=Number(arrows.has('ArrowRight'))-Number(arrows.has('ArrowLeft'))
+  const dy=Number(arrows.has('ArrowDown'))-Number(arrows.has('ArrowUp'))
+  const speed=Math.min(.045,(t-panTime)/1000)*6/camera.zoom
+  const right=new T.Vector3().setFromMatrixColumn(camera.matrixWorld,0)
+  right.y=0;right.normalize()
+  const delta=new T.Vector3(dx*right.x-dy*right.z,0,dx*right.z+dy*right.x).normalize().multiplyScalar(speed)
+  camera.position.add(delta);controls.target.add(delta);controls.update()
+  panTime=t;panFrame=requestAnimationFrame(pan)
+ }
+ function key(e){
+  if(!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key))return
+  if(e.type==='keyup'){
+   if(arrows.has(e.key)&&panFrame&&performance.now()-panTime<32){
+    cancelAnimationFrame(panFrame);pan(panTime+35)
+   }
+   arrows.delete(e.key);return
+  }
+  if(e.metaKey||e.ctrlKey||e.altKey||e.target.matches('input,select,textarea,[contenteditable]')||document.querySelector('dialog[open]')||!!document.querySelector('.studio')!==preview)return
+  e.preventDefault();arrows.add(e.key)
+  if(!panFrame){panTime=performance.now()-16;panFrame=requestAnimationFrame(pan)}
+ }
+ const clearKeys=()=>arrows.clear()
+ // Test hook for scripted browser checks (?essai only): world point to screen pixel.
+ if(location.search.includes('essai'))window.mapzeroTest={grid,draw,screen(x,z){
+  const r=canvas.getBoundingClientRect(),v=new T.Vector3(x,sample(x,z),z).project(camera)
+  return [r.left+(v.x+1)/2*r.width,r.top+(1-v.y)/2*r.height]
+ },look(x,z,zoom){controls.target.set(x,sample(x,z),z);camera.position.copy(controls.target).add(new T.Vector3(.58,.98,.86).setLength(140));if(zoom)camera.zoom=zoom;camera.updateProjectionMatrix();controls.update();draw()}}
+ window.addEventListener('blur',clearKeys)
+ window.addEventListener('keydown',key)
+ window.addEventListener('keyup',key)
+ function resize(){
+  const w=root.clientWidth,h=root.clientHeight
+  if(!w||!h)return
+  renderer.setSize(w,h)
+  camera.left=-4*w/h;camera.right=4*w/h
+  camera.updateProjectionMatrix();draw()
+ }
+ const ro=new ResizeObserver(resize)
+ ro.observe(root)
+ controls.addEventListener('change',draw)
+ resize();redraw();focus()
+ function coast(){
+  const i=portOf(camp)
+  const sites=i!=null?[grid.lots[i]]:grid.lots.filter(l=>!cells[l.i]&&berth(camp,l))
+  if(!sites.length)return 'Aucune rive navigable libre dans le camp.'
+  const dist=l=>(l.x-controls.target.x)**2+(l.z-controls.target.z)**2
+  const l=sites.reduce((a,b)=>dist(a)<dist(b)?a:b)
+  focus()
+  camera.position.sub(controls.target)
+  controls.target.set(l.x,height[l.i],l.z)
+  camera.position.add(controls.target);controls.update()
+  paint.mark(sites.map(l=>l.i));draw()
+  return i!=null?'Clique sur le port pour augmenter sa capacité':'Rive navigable · Clique sur une case de la berge.'
+ }
+ return {redraw,focus,grid,coast,cameraStep,planning:()=>!!origin,district(){
+  focus(false,(districtIndex+1)%grid.hubs.length)
+  return (districtIndex+1)+' / '+grid.hubs.length
+ },refresh,dispose(){
+  cancelAnimationFrame(orbitFrame);cancelAnimationFrame(frame);cancelAnimationFrame(panFrame);cancelAnimationFrame(hoverFrame);activity?.dispose()
+  window.removeEventListener('blur',clearKeys)
+  window.removeEventListener('keydown',key)
+  window.removeEventListener('keyup',key)
+  ro.disconnect();controls.dispose();guideMat.dispose();warp.dispose();depth.dispose();pickMaterial.dispose();for(const m of [...walls,...roofs])m.geometry.dispose();paint.dispose()
+  objects.children.forEach(releaseGroup);releaseGroup(ghosts);forest.children.forEach(releaseGroup)
+  ground.forEach(m=>m.geometry.dispose())
+  for(const obj of [mat,lawn,futureLawn,ghostMat,roofMat,...shapes,geometry,terrain,border.geometry,border.material])obj.dispose()
+  yard?.geometry.dispose();yardMat.dispose()
+  sun.shadow.dispose();status.remove()
+  renderer.dispose();renderer.forceContextLoss();canvas.remove()
+ }}
+}
