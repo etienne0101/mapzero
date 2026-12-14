@@ -14,6 +14,11 @@ export function paving(camp,material,grid,desert=false,waterColor=0x458997){
  const texture=new T.DataTexture(pixels,256,rows)
  const hover=new T.Vector4(-1,-1,-1,-1),tint=new T.Color(),cursor=new T.Vector3(0,0,0)
  const saved=new Uint8Array(pixels.length)
+ // Kind of the street beyond each arm (one channel per neighbour), so two
+ // different streets blend into each other instead of meeting on a hard seam.
+ const linkPixels=new Uint8Array(256*rows*4),linkSaved=new Uint8Array(linkPixels.length)
+ const links=new T.DataTexture(linkPixels,256,rows)
+ const kindOf=(cells,j)=>{const q=cells[j];return q?.porch!=null?2:roads.indexOf(q?.id)+1}
  const counts=new Uint8Array(rows*256)
  const volume=new T.DataTexture(counts,256,rows,T.RedFormat)
  volume.needsUpdate=true
@@ -32,7 +37,7 @@ export function paving(camp,material,grid,desert=false,waterColor=0x458997){
   if(!patch)groundUse=base
   const cells=patch?Object.assign(Object.create(groundUse),patch):groundUse
   const junctions=new Set(),affected=new Set()
-  if(patch)pixels.set(saved)
+  if(patch){pixels.set(saved);linkPixels.set(linkSaved)}
   for(const key of Object.keys(cells)){
    const i=+key
    affected.add(i)
@@ -42,6 +47,7 @@ export function paving(camp,material,grid,desert=false,waterColor=0x458997){
     for(const j of v.faces)affected.add(j)
    }
   }
+  if(patch)for(const i of [...affected])for(const j of grid.lots[i]?.neighbors??[])if(j!=null&&j>=0)affected.add(j)
   const update=patch?affected:grid.lots.keys()
   for(const i of update){
    const lot=grid.lots[i],p=cells[i],k=4*i,type=p?.porch!=null?2:roads.indexOf(p?.id)+1
@@ -50,8 +56,10 @@ export function paving(camp,material,grid,desert=false,waterColor=0x458997){
    pixels[k+1]=p?.porch!=null?(p.porch?10:5):type?streetMask(grid,cells,i)+(square(grid,cells,i)?128:0):0
    pixels[k+2]=(p?.edges||0)+16*bends
    pixels[k+3]=Number(lot.open)+(patch&&(patch[i]||pixels[k]!==saved[k])?4:0)
+   for(let a=0;a<4;a++){const j=lot.neighbors[a];linkPixels[k+a]=j!=null&&j>=0?kindOf(cells,j):0}
   }
-  if(!patch)saved.set(pixels)
+  if(!patch){saved.set(pixels);linkSaved.set(linkPixels)}
+  links.needsUpdate=true
   showing=!!patch
   texture.needsUpdate=true
  }
@@ -66,7 +74,7 @@ export function paving(camp,material,grid,desert=false,waterColor=0x458997){
  material.onBeforeCompile=shader=>{
   shader.uniforms.shore={value:shore};shader.uniforms.seaColor={value:new T.Color(waterColor)}
   shader.uniforms.volume={value:volume}
-  shader.uniforms.lots={value:texture};shader.uniforms.hoverLots={value:hover};shader.uniforms.hoverColor={value:tint};shader.uniforms.cursor={value:cursor}
+  shader.uniforms.lots={value:texture};shader.uniforms.links={value:links};shader.uniforms.hoverLots={value:hover};shader.uniforms.hoverColor={value:tint};shader.uniforms.cursor={value:cursor}
   shader.vertexShader='attribute float lotIndex; varying float plot; varying vec2 parcel; varying vec3 worldPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
     plot=lotIndex; parcel=uv-.5; worldPoint=position;`)
   shader.fragmentShader=`
@@ -76,6 +84,7 @@ export function paving(camp,material,grid,desert=false,waterColor=0x458997){
    uniform vec3 seaColor;
    uniform sampler2D shore;
    uniform sampler2D lots;
+   uniform sampler2D links;
    uniform sampler2D volume;
    uniform vec4 hoverLots;
    uniform vec3 hoverColor;
@@ -92,6 +101,31 @@ export function paving(camp,material,grid,desert=false,waterColor=0x458997){
     vec2 edge=abs(fract(s)-.5);
     float mortar=smoothstep(.421,.492,max(edge.x,edge.y));
     return base*(1.+fade*((stone-.5)*.23-.26*mortar+.08*(fract(s.y)-.5)));
+   }
+   // Kinds 1–4: dirt path, pedestrian street, Roman road, tree-lined avenue.
+   float roadWidth(int kind){return kind<=2?.25:.48;}
+   vec3 road(int kind,vec2 p,float d,float nearView,float grain){
+    vec3 col;
+    if(kind==1){
+     d+=grain*.022+.009*sin(p.x*23.+p.y*17.);
+     col=vec3(.49,.304,.148)*(1.+grain*.24);
+     col*=.89+.17*smoothstep(.012,.036,abs(d-.129));
+     col=mix(col,vec3(.28,.206,.084),smoothstep(.18,.27,d));
+    }else if(kind==2){
+     // Light grey herringbone, same stone as the Roman road but paler.
+     vec2 brick=mat2(.707,.707,-.707,.707)*p;
+     col=pavement(brick,vec2(10.,20.),vec3(.5,.457,.392),nearView);
+     if(d>.197)col=pavement(p,vec2(9.),vec3(.6,.56,.49),nearView);
+    }else if(kind==3){
+     col=pavement(p,vec2(6.,9.),vec3(.39,.35,.29),nearView);
+     if(d>.35)col=pavement(p,vec2(8.),vec3(.68,.58,.425),nearView);
+     if(abs(d-.35)<.015||abs(d-.45)<.012)col*=.56;
+    }else{
+     col=pavement(p,vec2(11.,16.),vec3(.63,.48,.282),nearView*.46);
+     if(d>.296)col=vec3(.205,.294,.08);
+     if(abs(d-.296)<.023||d>.441)col=vec3(.57,.465,.30);
+    }
+    return col;
    }
    float arm(vec2 p,int mask){
     float d=length(p);
@@ -132,26 +166,23 @@ export function paving(camp,material,grid,desert=false,waterColor=0x458997){
      vec3 col;
      if((dataLot.y&128)!=0){
       d=0.;
-      if(kind==2)col=pavement(mat2(.707,.707,-.707,.707)*parcel,vec2(10.,20.),vec3(.55,.257,.122),nearView);
+      if(kind==2)col=pavement(mat2(.707,.707,-.707,.707)*parcel,vec2(10.,20.),vec3(.5,.457,.392),nearView);
       else if(kind==3)col=pavement(parcel,vec2(6.,9.),vec3(.39,.35,.29),nearView);
       else col=pavement(parcel,vec2(11.,16.),vec3(.63,.48,.282),nearView*.55);
-     }else if(kind==1){
-      d+=grain*.022+.009*sin(parcel.x*23.+parcel.y*17.);
-      col=vec3(.49,.304,.148)*(1.+grain*.24);
-      col*=.89+.17*smoothstep(.012,.036,abs(d-.129));
-      col=mix(col,vec3(.28,.206,.084),smoothstep(.18,.27,d));
-     }else if(kind==2){
-      vec2 brick=mat2(.707,.707,-.707,.707)*parcel;
-      col=pavement(brick,vec2(10.,20.),vec3(.55,.257,.122),nearView);
-      if(d>.197)col=pavement(parcel,vec2(9.),vec3(.73,.59,.39),nearView);
-     }else if(kind==3){
-      col=pavement(parcel,vec2(6.,9.),vec3(.39,.35,.29),nearView);
-      if(d>.35)col=pavement(parcel,vec2(8.),vec3(.68,.58,.425),nearView);
-      if(abs(d-.35)<.015||abs(d-.45)<.012)col*=.56;
-     }else if(kind==4){
-      col=pavement(parcel,vec2(11.,16.),vec3(.63,.48,.282),nearView*.46);
-      if(d>.296)col=vec3(.205,.294,.08);
-      if(abs(d-.296)<.023||d>.441)col=vec3(.57,.465,.30);
+     }else if(kind<=4){
+      col=road(kind,p,d,nearView,grain);
+      // Along an arm that runs into another kind of street, ease width and
+      // paving halfway towards it: both lots meet on the same blend.
+      ivec4 next=ivec4(texelFetch(links,ivec2(cellId%256,cellId/256),0)*255.+.5);
+      vec4 along=vec4(p.x,p.y,-p.x,-p.y);
+      for(int a=0;a<4;a++){
+       int n=next[a];
+       if((dataLot.y&(1<<a))==0||n<1||n>4||n==kind)continue;
+       float t=.5*smoothstep(.04,.5,along[a]);
+       if(t<=0.)continue;
+       col=mix(col,road(n,p,d,nearView,grain),t);
+       w=mix(w,roadWidth(n),t);
+      }
      }else{
       float lane=2.;
       int sides=dataLot.z & 15;

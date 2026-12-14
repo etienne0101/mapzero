@@ -72,3 +72,15 @@ export function enclosures(grid,cells,limit=1600){
  }
  return polygons
 }
+
+// A building lot: anything with walls and floors, not a street, wall or zone.
+export const built=(cells,j,isStreet)=>{const c=cells[j];return !!c&&c.h>0&&c.zone==null&&c.id!=='wall'&&!isStreet(c.id)}
+// Open ground closed on its four sides by buildings becomes a court garden.
+export function cloisters(grid,cells,isStreet){
+ const out=[]
+ for(const l of grid.lots){
+  if(!l.open||cells[l.i]||l.neighbors.length<4)continue
+  if(l.neighbors.every(j=>built(cells,j,isStreet)))out.push(l.i)
+ }
+ return out
+}

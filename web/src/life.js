@@ -29,14 +29,27 @@ function figures(scene){
   mesh.setColorAt(mesh.count++,color.set(tint))
  }
  const box=(...args)=>part(0,...args),round=(...args)=>part(1,...args)
+ // Notables (ids from 300000) wear dark tailored coats and dresses, with a
+ // top hat or a parasol, so the rich quarters read at a glance.
+ const finery=[0x1f2a44,0x4a1f2b,0x2c3b2e,0x5e4a86,0x7a2f3f,0xe8dcc4]
  function walker(id,phase,detail,sit){
-  const swing=Math.sin(phase)*(1-sit),bob=.004*Math.abs(swing)-.013*sit,coat=coats[id%coats.length],face=skin[id%skin.length]
+  const notable=id>=300000
+  const swing=Math.sin(phase)*(1-sit),bob=.004*Math.abs(swing)-.013*sit,coat=notable?finery[id%finery.length]:coats[id%coats.length],face=skin[id%skin.length]
   round(0,.009,0,.09,.008,.061,0x60563b)
   box(0,.105+bob,0,.052,.064,.039,coat,.061)
   round(0,.157+bob,.006,.048,.054,.048,face)
   if(!detail&&!sit){box(0,.048,0,.035,.08,.032,leather);return}
-  part(2,0,.181+bob,.004,.057,.017,.056,id%3?leather:linen)
-  if(id%3===0)part(2,0,.174+bob,.005,.082,.005,.08,linen)
+  if(notable&&id%2){
+   box(0,.18+bob,.005,.04,.05,.04,0x17171b)
+   box(0,.18+bob,.005,.066,.006,.066,0x17171b)
+  }else if(notable){
+   box(.034,.13+bob,.01,.005,.11,.005,leather)
+   round(.034,.235+bob,.01,.13,.024,.13,[0xf2e6c9,0xd98aa0,0x9cc3d5][id%3])
+   box(0,.07+bob,0,.068,.07,.06,coat)
+  }else{
+   part(2,0,.181+bob,.004,.057,.017,.056,id%3?leather:linen)
+   if(id%3===0)part(2,0,.174+bob,.005,.082,.005,.08,linen)
+  }
   box(0,.13+bob,.005,.052,.01,.046,linen)
   for(const sign of [-1,1]){
    const step=sign*swing,lift=Math.max(0,sign*Math.cos(phase))*(1-sit)
@@ -160,7 +173,7 @@ function backdrop(renderer,overlay){
  }
 }
 
-export function life({root,camp,game,grid,scene,renderer,camera,sample,paint,draw,save,demo}){
+export function life({root,camp,game,grid,scene,renderer,camera,sample,paint,draw,save,demo,wear}){
  const overlay=new T.Scene(),people=figures(overlay),background=backdrop(renderer,overlay)
  const sun=new T.DirectionalLight(0xffefce,2.1)
  sun.position.set(-4,7,3)
@@ -178,7 +191,7 @@ export function life({root,camp,game,grid,scene,renderer,camera,sample,paint,dra
  function connections(){
   const n=Object.keys(camp.gates??{}).length
   gates=gatesFor(game,camp,grid)
-  if(gates.filter(g=>!g.water).length!==n)save()
+  if(gates.filter(g=>!g.water&&!g.ground).length!==n)save()
   for(const {label} of signs)label.remove()
   get('.exits').replaceChildren()
   signs=gates.map(gate=>{
@@ -187,7 +200,7 @@ export function life({root,camp,game,grid,scene,renderer,camera,sample,paint,dra
    arrow.textContent='➜';arrow.style.display='inline-block'
    label.className='destination';label.append(arrow,'  '+gate.name)
    if(!gate.water)root.append(label)
-   link.textContent='↗ '+gate.name;link.title='Voir le passage des voyageurs et convois'
+   link.textContent=(gate.ground?'⇢ ':'↗ ')+gate.name;link.title=gate.ground?'Chemin naturel · voyageurs à pied et en barque':'Voir le passage des voyageurs et convois'
    let turn=0
    link.onclick=()=>{
     const flow=plan.trips.filter(t=>t.gate===gate.b&&!!t.sea===!!gate.water)
@@ -237,12 +250,13 @@ export function life({root,camp,game,grid,scene,renderer,camera,sample,paint,dra
  }
  function replan(){
   plan=trafficPlan(camp,grid,game,gates)
+  wear?.(plan.trails??[])
   hud.hidden=!!demo&&!camp.demo
   if(demo){time=atHour(7.6);heat=false;get('.density').setAttribute('aria-pressed','false');get('.legend').hidden=true}
   for(const {gate,link} of signs){
    const trips=plan.trips.filter(t=>(!gate.water||t.boat)&&t.gate===gate.b&&!!t.sea===!!gate.water),arrivals=trips.filter(t=>t.inbound).length
-   link.textContent=(gate.water?'⚓ ':'↗ ')+gate.name+(trips.length?'  ·  ↓ '+arrivals+'  ↑ '+(trips.length-arrivals):'')
-   link.title=arrivals+' arrivées, '+(trips.length-arrivals)+' départs · '+(gate.water?'Voir le port':'Voir le boulevard')
+   link.textContent=(gate.water?'⚓ ':gate.ground?'⇢ ':'↗ ')+gate.name+(trips.length?'  ·  ↓ '+arrivals+'  ↑ '+(trips.length-arrivals):'')
+   link.title=arrivals+' arrivées, '+(trips.length-arrivals)+' départs · '+(gate.water?'Voir le port':gate.ground?'Chemin naturel':'Voir le boulevard')
   }
   plan.carts=plan.trips.filter(t=>t.cargo).length
   if(!plan.trips.length)get('small').textContent='Relie maisons et emplois par une rue.'

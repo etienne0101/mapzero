@@ -48,13 +48,17 @@ test('les habitants ont un foyer, des horaires distincts et des emplois accessib
  assert.equal(f.foot,8)
  assert.ok(plan.flow.get(lot(2).i).carts>0)
 })
-test('une rupture de voirie interrompt réellement les trajets',()=>{
+test('une rupture de voirie coupe la rue : on passe à pied par le sol, plus lentement',()=>{
  const {g,c}=setup()
+ const before=trafficPlan(c,grid,g).trips.filter(t=>!t.cargo&&!t.ground)
  delete c.cells[lot(-2).i]
  const plan=trafficPlan(c,grid,g)
- assert.equal(plan.employed,0)
- assert.ok(!plan.flow.has(lot(-2).i))
- assert.ok(!plan.trips.some(t=>t.path.includes(lot(-4).i)&&t.path.includes(lot(3).i)))
+ assert.ok(!plan.trips.some(t=>!t.ground&&t.path.includes(lot(-4).i)&&t.path.includes(lot(3).i)))
+ const walks=plan.trips.filter(t=>t.ground)
+ assert.ok(walks.length>0&&plan.employed>0)
+ const pace=t=>t.length/t.duration
+ assert.ok(Math.max(...walks.map(pace))<Math.max(...before.map(pace)))
+ assert.ok(plan.trails.length>0)
 })
 test('répartition des chargements entre chantier et marché, sans débit de simulation',()=>{
  const {g,c,put}=setup()

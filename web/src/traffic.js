@@ -1,3 +1,5 @@
+import {groundRoute,smooth,footPace} from './footpaths.js'
+import {jobTable as jobs} from './society.js'
 import {portOf,approach} from './ports.js'
 import {shops,residences,isResidence,usableFloors} from './commerce.js'
 import {benchAt} from './squares.js'
@@ -107,6 +109,19 @@ export function gatesFor(game,c,grid){
   }
   gates.push({...gate,name:other.name,b})
  }
+ // A natural way enters wherever the camp's edge faces the other camp.
+ for(const r of game.trails??[]){
+  if(a!==r.a&&a!==r.b)continue
+  const b=a===r.a?r.b:r.a
+  if(gates.some(g=>g.b===b)||!r.path?.length)continue
+  const path=a===r.a?r.path:r.path.slice().reverse()
+  const local=([lon,lat])=>({x:((lon-c.center[0]+540)%360-180)*111319.49*Math.cos(c.center[1]*Math.PI/180)/S,z:(c.center[1]-lat)*111319.49/S})
+  const out=path.map(local).find(p=>Math.hypot(p.x,p.z)>90)??local(path.at(-1))
+  const i=grid.nearest(out.x,out.z,l=>l.open&&!c.cells[l.i])
+  if(i<0)continue
+  const l=grid.lots[i],len=Math.hypot(out.x-l.x,out.z-l.z)||1
+  gates.push({i,x:l.x,z:l.z,dx:(out.x-l.x)/len,dz:(out.z-l.z)/len,ground:true,b,name:game.camps[b].name})
+ }
  const destinations=new Set(),port=portOf(c)
  for(const r of [...(game.shipping??[]),...(game.transit??[]),...(game.mail??[])]){
   if(!r.sea||r.due<game.day)continue
@@ -120,7 +135,6 @@ export function gatesFor(game,c,grid){
  return gates
 }
 
-const jobs={port:5,saw:4,quarry:5,kiln:4,school:3,paper:3,library:3,iron:4,gold:5,college:6}
 const hash=n=>Math.abs(Math.sin(31.857*n+1)*5134.76)%1
 export const cycle=180
 export const clockHour=t=>6+16*(t%cycle)/cycle
@@ -206,7 +220,7 @@ export function trafficPlan(c,grid,game,gates=[]){
  }
  // The initial settlers live at the camp centre until houses are available.
  homes.sort((a,b)=>distance(a.i)-distance(b.i))
- if(depot!=null)homes.push({i:grid.hubs[0],slots:game.rules.settlers,doors:new Map([[component.get(depot),{i:depot,j:depot}]])})
+ homes.push({i:grid.hubs[0],slots:game.rules.settlers,doors:depot!=null?new Map([[component.get(depot),{i:depot,j:depot}]]):new Map()})
  const byComponent=new Map()
  for(const w of workplaces)for(const id of w.doors.keys()){
   if(!byComponent.has(id))byComponent.set(id,[])
@@ -236,6 +250,29 @@ export function trafficPlan(c,grid,game,gates=[]){
   const start=Math.max(0,Math.min(cycle-duration,atHour(hour)-crossing))
   trips.push({path,points,lengths,length,start,duration,person,cargo,...(gate?{gate:gate.b,sea:!!gate.water,inbound:!!from.gate,crossing}:null)})
 
+ }
+ // Off-road journeys over open ground, at a slower pace. Each route is
+ // kept so the day's walking wears a visible trail into the ground.
+ const trails=new Map(),trodden=new Set()
+ function walkTo(from,to,hour,person,reach=60){
+  const key=from+':'+to
+  let path=trails.get(key)?.path
+  if(path===undefined){
+   path=groundRoute(c,grid,from,to,reach,trodden)
+   for(const i of path??[])trodden.add(i)
+   trails.set(key,{path,count:0})
+  }
+  if(!path||path.length<2)return false
+  trails.get(key).count++
+  const points=smooth(path.map(i=>grid.lots[i]).map(l=>({x:l.x,z:l.z})))
+  const lengths=[0]
+  for(let k=1;k<points.length;k++)lengths.push(lengths[k-1]+Math.hypot(points[k].x-points[k-1].x,points[k].z-points[k-1].z))
+  const length=lengths.at(-1)
+  if(length<.1)return false
+  const duration=Math.min(90,length/((.166+hash(person)*.094)*footPace))
+  const start=Math.max(0,Math.min(cycle-duration,atHour(hour)))
+  trips.push({path,points,lengths,length,start,duration,person,ground:true})
+  return true
  }
  const queues=new Map()
  for(const home of homes){
@@ -269,6 +306,20 @@ export function trafficPlan(c,grid,game,gates=[]){
     }
     break
    }
+   if(p.work==null){
+    // No street to a job: walk across the fields to the nearest free post.
+    const h=grid.lots[home.i]
+    let best=null,far=Infinity
+    for(const w of workplaces){
+     if(!w.slots)continue
+     const l=grid.lots[w.i],d=Math.hypot(l.x-h.x,l.z-h.z)
+     if(d<far&&d<45){far=d;best=w}
+    }
+    if(best){
+     p.start=6+hash(id)*2.4;p.end=16.2+hash(id+17)*2.2
+     if(walkTo(home.i,best.i,p.start,id)){walkTo(best.i,home.i,p.end,id);p.work=best.i;best.slots--}
+    }
+   }
    if(p.work==null)for(const [net,from] of home.doors){
     const visit=visits.find(v=>v.doors.has(net))
     const target=visit?.doors.get(net)??{i:depots.get(net),j:depots.get(net)}
@@ -279,6 +330,29 @@ export function trafficPlan(c,grid,game,gates=[]){
   }
  }
  while(people.length<c.pop)people.push({id:people.length,home:grid.hubs[0],work:null})
+ // Notable families live in manors and castles. They do not commute: they
+ // stroll to prestige houses, cafés, gardens and the university, which
+ // fills the richer streets through the day. More when their demand is met.
+ const fine=visits.filter(v=>shops[v.id]?.prestige||['college','garden','monument','cafe','restaurant'].includes(v.id))
+ for(const home of homes){
+  const seat=({manor:1,castle:2})[c.cells[home.i]?.id]
+  if(!seat||!fine.length)continue
+  const families=seat*usableFloors(c.cells[home.i])*2
+  for(let f=0;f<families;f++){
+   const id=300000+home.i*16+f
+   for(const [net,from] of home.doors){
+    const near=fine.filter(v=>v.doors.has(net))
+    if(!near.length)break
+    for(const [k,hour] of [[0,9.6],[1,14.8],[2,18.1]]){
+     if(k===2&&f%2)continue
+     const to=near[Math.floor(hash(id*3+k)*near.length)].doors.get(net)
+     const at=hour+hash(id+k)*1.6
+     add(from,to,at,id);add(to,from,at+1.2+hash(id+k+7),id)
+    }
+    break
+   }
+  }
+ }
  function storage(net){
   return markets.find(m=>m.doors.has(net))?.doors.get(net)??{i:depots.get(net),j:depots.get(net)}
  }
@@ -323,6 +397,17 @@ export function trafficPlan(c,grid,game,gates=[]){
    if(!out&&!incoming)continue
    if(out&&(m.received||m.sent!=null&&m.sent!==game.day))continue
    if(incoming&&m.due!==game.day)continue
+   if(gate.ground){
+    // Travellers and porters walk in from the edge of the camp over the
+    // natural way, to the market or the camp centre, and back out.
+    const target=markets[0]?.i??grid.hubs[0]
+    const legs=(m.visitors||0)+(m.goods.some(Boolean)||m.letter?1:0)
+    for(let k=0;k<legs;k++){
+     const hour=(incoming?10.4:14.6)+k*.35,id=400000+gate.i*8+k
+     if(out?walkTo(target,gate.i,hour,id,90):walkTo(gate.i,target,hour,id,90))Object.assign(trips.at(-1),{gate:gate.b,inbound:!!incoming,crossing:0,...(k===legs-1&&m.goods.some(Boolean)?{cargo:{good:m.goods.findIndex(Boolean),qty:m.goods.reduce((a,b)=>a+b,0),trade:gate.name}}:null)})
+    }
+    continue
+   }
    if(gate.water){
     // Animate the surveyed approach only. The rest of the trip runs on
     // the calendar. Unload before the first cart or passenger leaves.
@@ -396,7 +481,7 @@ export function trafficPlan(c,grid,game,gates=[]){
  }
  for(let j=walk.length-1;j>=0;j--){
   const t=walk[j],id=t.person
-  if(t.gate!=null||hash(id+Math.floor(t.start)*31)>.42||t.path.length<3)continue
+  if(t.gate!=null||t.ground||hash(id+Math.floor(t.start)*31)>.42||t.path.length<3)continue
   const duration=Math.min(3.8+hash(id+54)*5,t.deadline-t.start-t.duration-.1)
   if(duration<2)continue
   for(let n=1;n<t.path.length-1;n++){
@@ -422,7 +507,8 @@ export function trafficPlan(c,grid,game,gates=[]){
    flow.get(i)[trip.cargo?'carts':'foot']++
   }
  }
- return {roads,links,people,trips,flow,schedule,employed:people.filter(p=>p.work!=null).length}
+ return {roads,links,people,trips,flow,schedule,employed:people.filter(p=>p.work!=null).length,
+  trails:[...trails.values()].filter(t=>t.path&&t.count).map(t=>({path:t.path,count:t.count}))}
 }
 
 // Linear distance along a polyline with a short look-ahead to soften turns.

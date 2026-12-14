@@ -1,6 +1,8 @@
 import {waterfront,freeWall,crossing,drawDeck} from './waterfront.js'
-import {enclosures} from './courtyard.js'
-import {berth,portOf} from './ports.js'
+import {enclosures,cloisters,built} from './courtyard.js'
+import {encampment} from './society.js'
+import {smooth} from './footpaths.js'
+import {berth,portLevel,portMax,portOf,wingAt} from './ports.js'
 import {isShop,shopLevel,shopTitle} from './commerce.js'
 import {passage} from './game.js'
 import {furnish} from './squares.js'
@@ -12,7 +14,7 @@ import {landscapes} from './landmarks.js'
 import {isZone,zonePlan,zoneName,divisions,monumentSize} from './zones.js'
 import * as T from 'three'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
-import {ids,X,Y,average,outline,territory,neighbours} from './land'
+import {ids,X,Y,average,outline,territory,neighbours,dirs,N} from './land'
 
 import {townMesh,convert,sample as elevate,raster} from './mesh.js'
 import {isLine,traceLine,traceStreet,hasEdge,edgeDistance,streetMask,walk} from './lines.js'
@@ -155,7 +157,8 @@ export function village(root,camp,onBuild,preview=false,tool=()=>({}),play){
  shapes[15].userData.surface=warp.glazing
  const objects=new T.Group(),ghosts=new T.Group(),forest=new T.Group()
  const buildings=new T.Group(),streets=new T.Group(),plots=new Map()
- objects.add(buildings,streets)
+ const trails=new T.Group()
+ objects.add(buildings,streets,trails)
  scene.add(objects,ghosts,forest)
  const real=batches(shapes,mat,depth,grid),ghost=batches(shapes,ghostMat,depth,grid)
  let target=real,buildShell=false
@@ -245,7 +248,35 @@ export function village(root,camp,onBuild,preview=false,tool=()=>({}),play){
    diffuseColor.rgb*=1.+detail*(.18*tile-.22*(1.-smoothstep(.0,.19,tile))-.14*(1.-smoothstep(.0,.12,seam)));
   `)
  }
- const activity=play&&life({root,camp,game:play.game,grid,scene,renderer,camera,sample,paint,draw,save:play.save,demo:play.demo})
+ // Trails worn by people walking off-road: a band of trodden earth, wider
+ // and paler where more people pass, laid over the terrain's slopes.
+ function wear(list){
+  recycle(trails)
+  const prev=active
+  active=-1
+  const seen=new Map()
+  for(const {path,count} of list)for(let k=1;k<path.length;k++){
+   const a=Math.min(path[k-1],path[k]),b=Math.max(path[k-1],path[k]),key=a*65536+b
+   seen.set(key,(seen.get(key)??0)+count)
+  }
+  for(const {path} of list){
+   const pts=smooth(path.map(i=>({x:grid.lots[i].x,z:grid.lots[i].z,i})))
+   for(let k=1;k<pts.length;k++){
+    const p=pts[k-1],q=pts[k],len=Math.hypot(q.x-p.x,q.z-p.z)
+    if(len<.01)continue
+    const near=path[Math.min(path.length-1,Math.round(k/(pts.length-1)*(path.length-1)))]
+    if(isStreet(camp.cells[near]?.id))continue
+    const j=Math.max(1,Math.min(path.length-1,Math.round(k*(path.length-1)/(pts.length-1))))
+    const use=seen.get(Math.min(path[j-1],path[j])*65536+Math.max(path[j-1],path[j]))??1
+    const x=(p.x+q.x)/2,z=(p.z+q.z)/2,ya=sample(p.x,p.z),yb=sample(q.x,q.z)
+    const w=.09+.035*Math.min(6,use),tone=use>4?0xc2a77b:use>1?0xb39669:0xa58a62
+    put(0,x,(ya+yb)/2+.004,z,len+.04,.008,w,tone,Math.atan2(-(q.z-p.z),q.x-p.x),Math.atan2(yb-ya,len))
+   }
+  }
+  real.flush(trails)
+  active=prev
+ }
+ const activity=play&&life({root,camp,game:play.game,grid,scene,renderer,camera,sample,paint,draw,save:play.save,demo:play.demo,wear})
  // The far end of a route fades into the sky in the approach view.
  const haze=new T.Fog(scene.background,143,153)
  let approach
@@ -384,6 +415,132 @@ export function village(root,camp,onBuild,preview=false,tool=()=>({}),play){
   }
   if(level>=4)for(let j=0;j<6;j++)box(x-.216,y+.14+j*.13,z+.055,.164,.024,.035,0xe1b077)
  }
+ // Makeshift housing for workers the town cannot lodge: hide tipis, earth
+ // huts and tarpaulins, a fire and a few idle figures. Building over the
+ // parcel simply clears it, as the camp is recomputed from the town.
+ let shelters=[],courts=[]
+ // Coloured garlands, now and then a flag, strung across a street between
+ // two buildings of three storeys or more. Usually from one facade to the
+ // next one along on the other side (a diagonal one block apart), more
+ // rarely face to face. Sparse, and alternating for a natural look.
+ const hang=(cells,j,min=3)=>built(cells,j,isStreet)&&cells[j].h>=min
+ function festoons(cells){
+  const bright=[0xd9473a,0xf0b53c,0x3d8ec9,0x5fa14a,0xf3ede0,0xb0559c]
+  const done=new Set()
+  for(const key of Object.keys(cells)){
+   const s=+key,cell=cells[s]
+   if(!isStreet(cell.id)||['bridge','quay','port','wall'].includes(cell.id)||cell.zone!=null)continue
+   const r=rand(s*5+2)
+   if(r>.34)continue
+   const lot=grid.lots[s]
+   for(const k of r<.15?[0,1]:[1,0]){
+    // d crosses the street, e runs along it.
+    const d=dirs[k],e=dirs[1-k]
+    const across=j=>grid.lots[j]?.neighbors[dirs.indexOf(d)],back=j=>grid.lots[j]?.neighbors[dirs.indexOf(-d)]
+    const along=(rand(s*11)<.5?1:-1)
+    const next=lot.neighbors[dirs.indexOf(along*e)]
+    const face=rand(s*13)<.18
+    const a=across(s),b=face?back(s):back(next)
+    if(next==null||!isStreet(cells[next]?.id)&&!face)continue
+    if(!hang(cells,a)||!hang(cells,b)||done.has(a)||done.has(b))continue
+    done.add(a);done.add(b)
+    const dx=Math.abs(d)===1?d:0,dz=(d-dx)/N
+    const ex=Math.abs(e)===1?e:0,ez=(e-ex)/N
+    const shift=face?0:along
+    const level=Math.min(cells[a].h,cells[b].h,5)
+    const base=height[s]+.065
+    const p={x:X(s)+dx*.5,y:base+(2+Math.floor(rand(s*3)*(level-2)))*.5-.12,z:Y(s)+dz*.5}
+    const q={x:X(s)+ex*shift-dx*.5,y:p.y+(rand(s*7)<.5?0:-.1),z:Y(s)+ez*shift-dz*.5}
+    active=s
+    const flag=rand(s*17)<.22
+    if(flag){
+     // A flag on a short pole leaning out from one facade.
+     const out=[dx*.5,dz*.5],turn=Math.atan2(dx,dz)
+     for(let t=0;t<=4;t++)put(0,p.x-dx*t*.05,p.y+t*.035,p.z-dz*t*.05,.012,.012,.012,0x3a3029)
+     const c=[[0xc8302c,0xf3ede0],[0x24508f,0xf0b53c],[0x2f7a46,0xf3ede0],[0xd9473a,0xf0b53c]][Math.floor(rand(s*19)*4)]
+     put(0,p.x-dx*.15,p.y+.02,p.z-dz*.15,.16,.11,.006,c[0],turn+Math.PI/2)
+     put(0,p.x-dx*.15,p.y+.06,p.z-dz*.15,.162,.03,.007,c[1],turn+Math.PI/2)
+     continue
+    }
+    const len=Math.hypot(q.x-p.x,q.z-p.z),yaw=Math.atan2(q.x-p.x,q.z-p.z)
+    const steps=Math.max(10,Math.round(len*14)),sag=.1+len*.05
+    for(let t=0;t<=steps;t++){
+     const u=t/steps,x=p.x+(q.x-p.x)*u,z=p.z+(q.z-p.z)*u,y=p.y+(q.y-p.y)*u-sag*4*u*(1-u)
+     put(5,x,y,z,.02,.02,.02,0x2e2924)
+     if(t%2&&t<steps){
+      const c=bright[(t+s)%bright.length]
+      put(0,x,y-.065,z,.06,.06,.006,c,yaw+Math.PI/2)
+      put(0,x,y-.085,z,.03,.02,.006,c,yaw+Math.PI/2)
+     }
+    }
+   }
+  }
+ }
+ // A court closed by buildings on four sides: lawn, box hedges, a basin
+ // or a single tree, gravel cross paths, and benches against the walls.
+ function court(i){
+  active=i
+  const x=X(i),z=Y(i),y=height[i],r=rand(i*3+1)
+  put(0,x,y-.01,z,.98,.02,.98,0xc9b896)
+  for(const [a,b] of [[-1,-1],[1,-1],[-1,1],[1,1]]){
+   put(0,x+a*.25,y,z+b*.25,.38,.025,.38,0x6f9a4c)
+   put(0,x+a*.25,y,z+b*.25+b*.185,.38,.07,.03,0x3f6b35)
+   put(0,x+a*.25+a*.185,y,z+b*.25,.03,.07,.38,0x3f6b35)
+   const flower=[0xd9586a,0xf0c24a,0xb07fd0,0xf3f0e6][Math.floor(rand(i+a+b*3)*4)]
+   for(let k=0;k<3;k++)put(5,x+a*.25+(k-1)*.09,y+.025,z+b*.25-b*.12,.05,.05,.05,flower)
+  }
+  if(r<.5){
+   put(6,x,y,z,.26,.06,.26,0xd8cbb0)
+   put(6,x,y+.01,z,.21,.055,.21,0x5b9bb0)
+   put(6,x,y+.06,z,.03,.12,.03,0xd8cbb0)
+   put(5,x,y+.18,z,.06,.04,.06,0xa9d3e0)
+  }else{
+   put(6,x,y,z,.04,.28,.04,0x6a4a30)
+   put(2,x,y+.26,z,.32,.3,.32,r<.75?0x4f7f3c:0xc9603f)
+  }
+  const turn=Math.floor(r*4)*Math.PI/2
+  put(0,x+Math.sin(turn)*.42,y,z+Math.cos(turn)*.42,.22,.05,.06,0x7a5a3a,turn)
+ }
+ function shelter({i,kind,fire,people}){
+  active=i
+  const x=X(i),z=Y(i),y=height[i],r=rand(i),turn=r*6.28,ox=(rand(i+1)-.5)*.22,oz=(rand(i+2)-.5)*.22
+  const cx=x+ox,cz=z+oz
+  put(6,cx,y-.025,cz,.72,.03,.64,0xa58b66,turn)
+  if(kind==='tipi'){
+   const hide=[0xd8c39a,0xcdb48a,0xe2cfa9][Math.floor(r*3)]
+   put(10,cx,y,cz,.5,.62,.5,hide,turn)
+   put(10,cx,y+.18,cz,.39,.08,.39,[0x9b4a33,0x3f6a77,0x7a5a2f][Math.floor(r*3)],turn)
+   for(let k=0;k<3;k++){
+    const a=turn+k*2.1
+    put(0,cx+Math.cos(a)*.035,y+.5,cz+Math.sin(a)*.035,.022,.26,.022,0x5a3d26,a,.35)
+   }
+   put(0,cx+Math.cos(turn)*.21,y,cz+Math.sin(turn)*.21,.1,.2,.025,0x3a2a1e,turn)
+  }else if(kind==='hut'){
+   put(0,cx,y,cz,.5,.3,.44,0xa8794f,turn)
+   put(0,cx,y+.3,cz,.6,.07,.54,0x8f7b4c,turn)
+   put(0,cx,y+.37,cz,.48,.04,.42,0xa38d58,turn)
+   put(0,cx+Math.sin(turn)*.222,y,cz+Math.cos(turn)*.222,.13,.2,.02,0x3b2a1f,turn)
+   put(0,cx-Math.cos(turn)*.15,y+.13,cz+Math.sin(turn)*.15,.08,.07,.46,0x6e5236,turn)
+  }else{
+   put(4,cx,y,cz,.52,.28,.62,0x8e8670,turn)
+   put(0,cx,y,cz,.012,.3,.64,0x5a3d26,turn)
+   put(0,cx+Math.cos(turn)*.3,y,cz-Math.sin(turn)*.3,.16,.12,.16,0x6c5a41,turn)
+  }
+  if(fire){
+   const fx=x-ox*1.6,fz=z-oz*1.6+.25
+   for(let k=0;k<5;k++)put(5,fx+Math.cos(k*1.26)*.07,y,fz+Math.sin(k*1.26)*.07,.05,.04,.05,0x6f6a62)
+   put(5,fx,y+.02,fz,.07,.1,.07,0xf0912f)
+   put(5,fx,y+.07,fz,.04,.07,.04,0xffd36a)
+  }
+  for(let k=0;k<people;k++){
+   const a=turn+2+k*1.9,px=x-ox+Math.cos(a)*.3,pz=z-oz+.1+Math.sin(a)*.3
+   const coat=[0x6b5a48,0x5b6650,0x7a4b3a,0x4e5560][Math.floor(rand(i+k+5)*4)]
+   const sit=rand(i+k+9)<.6,h=sit?.07:.15
+   put(0,px,y,pz,.07,h,.06,coat,a)
+   put(5,px,y+h,pz,.06,.06,.06,0xc99a74)
+   if(!sit)put(0,px,y+h+.05,pz,.08,.02,.08,0x4a3a2c)
+  }
+ }
  function refreshStreets(cells){
   active=-1
   recycle(streets)
@@ -430,9 +587,42 @@ export function village(root,camp,onBuild,preview=false,tool=()=>({}),play){
    }
    if(id==='port'){
     active=-1
-    const dx=X(cell.shore)-l.x,dz=Y(cell.shore)-l.z,len=Math.hypot(dx,dz)
+    const dx=X(cell.shore)-l.x,dz=Y(cell.shore)-l.z,len=Math.hypot(dx,dz)||1
     const u=dx/len,v=dz/len,angle=Math.atan2(-v,u)
     const piece=(a,b,h,w,t,d,color,shape=0)=>put(shape,l.x+a*u-b*v,y+h,l.z+a*v+b*u,w,t,d,color,angle)
+    if(cell.wing!=null){
+     // A wing of the harbour: a stone quay with a timber jetty, then sheds,
+     // a crane and stacked goods as it is enlarged.
+     piece(0,0,-.3,1,.34,1,0x9a8e79)
+     piece(.05,0,.04,.9,.02,.92,0xc9b99a)
+     for(let k=0;k<6;k++)piece(.55+k*.1,0,.05,.09,.05,.34,k%2?0xc38c55:0xa8743f)
+     for(const j of [-1,1])piece(.82,.15*j,-.35,.06,.45,.06,0x674630)
+     for(const j of [-1,1])piece(.44,.4*j,.06,.07,.1,.07,0x3e3b37,6)
+     if(h>=2){
+      piece(-.2,0,.06,.55,.36,.7,[0xe3c79a,0xd4b07c,0xc9a27a][i%3])
+      piece(-.2,0,.42,.62,.2,.76,0x8e3f2c,4)
+      piece(.06,0,.08,.02,.24,.24,0x3b2a1f)
+     }
+     if(h>=3){
+      piece(.35,-.33,.06,.07,.9,.07,0x5d4030)
+      piece(.55,-.33,.9,.48,.05,.05,0x7a5236)
+      piece(.76,-.33,.62,.012,.28,.012,0x2e2924)
+      piece(.76,-.33,.54,.1,.08,.1,0xa9773f)
+     }
+     for(let k=0;k<Math.min(6,h-3);k++)piece(.2+(k%3)*.16,.3-Math.floor(k/3)*.16,.06,.13,.13,.13,[0xa9773f,0x7d5a3c,0xb6894e][k%3])
+     if(h>=5)piece(1.05,0,-.06,.62,.16,.24,0x7a4a2c,4)
+     continue
+    }
+    // Beyond level four: a ship at the quay, then more sheds and goods.
+    if(h>=5){
+     piece(1.08,.05,-.12,.9,.2,.3,0x6b3f25,4)
+     piece(1.08,.05,.02,.78,.04,.24,0xb98a55)
+     piece(1.08,.05,.06,.03,.62,.03,0x4a3424)
+     piece(1.04,.08,.24,.02,.34,.26,0xf1e7cf)
+    }
+    if(h>=6){piece(-.4,-.05,.08,.3,.3,.9,0xd9be92);piece(-.4,-.05,.38,.34,.16,.96,0x7f3b2a,4)}
+    if(h>=7)for(let k=0;k<4;k++)piece(-.05+k*.12,.42,.08,.1,.1,.1,[0xa9773f,0x7d5a3c][k%2])
+    if(h>=8)piece(1.1,-.1,-.08,.7,.18,.26,0x6b3f25,4)
     if(h>=2){
      for(let j=0;j<9;j++)piece(.25+j*.085,-.43,.08,.083,.055,.29,j%2?0xc59660:0x96623d)
      for(let j=0;j<3;j++)piece(.39+j*.2,-.53,-.45,.07,.72,.07,0x64412c)
@@ -446,7 +636,7 @@ export function village(root,camp,onBuild,preview=false,tool=()=>({}),play){
      piece(-.35,-.31,1.06,.19,.19,.19,0xffcd5f,6)
      piece(-.35,-.31,1.25,.31,.17,.31,0x923a2a,10)
     }
-    if(h===4){
+    if(h>=4){
      piece(.25,.4,.08,.79,.31,.26,0xebc498)
      piece(.25,.4,.39,.86,.135,.31,0x416165,4)
      for(let j=0;j<4;j++)piece(j*.18,.259,.12,.122,.2,.018,0x345154)
@@ -469,6 +659,9 @@ export function village(root,camp,onBuild,preview=false,tool=()=>({}),play){
     continue
    }
   }
+  for(const spot of shelters)shelter(spot)
+  for(const i of courts)court(i)
+  festoons(cells)
   active=-1
   for(const {x,z,water} of activity?.gates()??[]){
    if(water)continue
@@ -554,7 +747,9 @@ export function village(root,camp,onBuild,preview=false,tool=()=>({}),play){
   // a new day only invalidates projects which actually received supplies.
   if(change!=='day'){
    const display=approaches(camp,grid)
-   updateForest(display)
+   shelters=play?.game&&!preview?encampment(play.game,camp,grid):[]
+   courts=cloisters(grid,display,isStreet)
+   updateForest({...display,...Object.fromEntries([...shelters.map(s=>s.i),...courts].map(i=>[i,{id:'shelter'}]))})
    paint.repaint(null,display)
    if(!isZone(change))refreshStreets(display)
    if(styleChanged||(!isStreet(change)&&!isZone(change)&&change!=='wall'))refreshBuildings()
@@ -592,10 +787,26 @@ export function village(root,camp,onBuild,preview=false,tool=()=>({}),play){
   renderer.shadowMap.needsUpdate=true
  }
  let frame=0,far,fine
+ // While the camera moves on a loaded machine, render at a lower pixel
+ // ratio; full sharpness comes back a quarter second after it stops.
+ const sharp=renderer.getPixelRatio(),rough=Math.min(sharp,1),seen=new T.Vector4()
+ let pace=16,lastFrame=0,settle=0
+ function motion(){
+  const now=performance.now()
+  const moved=seen.x!==camera.position.x||seen.y!==camera.position.y||seen.z!==camera.position.z||seen.w!==camera.zoom
+  seen.set(camera.position.x,camera.position.y,camera.position.z,camera.zoom)
+  if(!moved||sharp<=rough)return
+  if(now-lastFrame<120)pace=pace*.75+(now-lastFrame)*.25
+  lastFrame=now
+  if(pace>21&&renderer.getPixelRatio()!==rough)renderer.setPixelRatio(rough)
+  clearTimeout(settle)
+  settle=setTimeout(()=>{pace=Math.min(pace,24);if(renderer.getPixelRatio()!==sharp){renderer.setPixelRatio(sharp);draw()}},260)
+ }
  function draw(){
   if(frame)return
   frame=requestAnimationFrame(()=>{
    frame=0
+   motion()
    const distant=camera.zoom<.245
    if(approach){
     const d=controls.target.distanceTo(camera.position)
@@ -720,12 +931,15 @@ export function village(root,camp,onBuild,preview=false,tool=()=>({}),play){
   let text='',error=''
   target=ghost
   if(routed(id)){
-   plan=id==='wall'?freeWall(grid,cells,origin,end):waterfront(id)?crossing(camp,grid,origin,end,id,play.game.rules.span,excluded??=neighbours(camp,play.game.camps).blocked):(isLine(id)?traceLine:traceStreet)(grid,cells,origin,end,id)
+   plan=id==='wall'?freeWall(grid,cells,origin,end):waterfront(id)?crossing(camp,grid,origin,end,id,play.game.rules.span,excluded??=neighbours(camp,play.game.camps).blocked,t.kind):(isLine(id)?traceLine:traceStreet)(grid,cells,origin,end,id)
    if(id==='bridge'&&plan.count){
     const a=sample(origin.x,origin.z),b=sample(end.x,end.z)
     for(const cell of Object.values(plan.patch)){
      const p=cell.point,t=Math.hypot(p.x-origin.x,p.z-origin.z)/Math.hypot(end.x-origin.x,end.z-origin.z)
-     p.deck=a+(b-a)*t+.085+Math.sin(Math.PI*t)*.36
+     // Timber humps gently; stone rises on its arches; the double bridge
+     // carries a second arcade and climbs quickly off each bank.
+     const arc=Math.sin(Math.PI*t),kind=plan.kind
+     p.deck=a+(b-a)*t+.085+(kind==='double'?1.9*Math.min(1,arc*2.6):kind==='stone'?1.05*Math.min(1,arc*2.4):arc*.36)
     }
    }
    const quote=t.quote(plan)
@@ -779,7 +993,8 @@ export function village(root,camp,onBuild,preview=false,tool=()=>({}),play){
   if(id!=='port')resetPlan()
   else{status.textContent='';status.classList.remove('invalid')}
   const dock=id==='port'&&berth(camp,grid.lots[i])
-  const free=id==='port'?dock&&!cells[i]&&portOf(camp)==null:id==='remove'?!!cells[i]:grid.lots[i]?.open&&(!(isStreet(id)||isZone(id))||!cells[i])
+  const wing=id==='port'&&portOf(camp)!=null&&wingAt(camp,grid,grid.lots[i])
+  const free=id==='port'?(dock&&!cells[i]&&portOf(camp)==null||!!wing):id==='remove'?!!cells[i]:grid.lots[i]?.open&&(!(isStreet(id)||isZone(id))||!cells[i])
   const color=free||isLine(id)?0xffcc60:0xe7653f
   paint.tint.set(color);guideMat.color.set(color)
   if(e&&id==='remove'&&['wall','boulevard'].some(k=>hasEdge(cells,e,k))){
@@ -794,7 +1009,7 @@ export function village(root,camp,onBuild,preview=false,tool=()=>({}),play){
    if(id!=='nav')paint.hover.x=i
    const zone=camp.zones?.[cells[i]?.zone]
    if(id==='port'){
-    status.textContent=cells[i]?.id==='port'?'Port niveau '+cells[i].h+(cells[i].h<4?' · Cliquer pour agrandir':' · Maximum'):free?'Construire le port · Relie le quai à une rue':'Choisis une rive libre sur la mer ou un fleuve large'
+    status.textContent=cells[i]?.id==='port'?(cells[i].wing!=null?'Aile du port':'Port')+' niveau '+cells[i].h+' · capacité totale '+portLevel(camp)+(cells[i].h<portMax?' · Cliquer pour agrandir':' · Maximum'):wing?'Agrandir le port le long de la rive':free?'Construire le port · Relie le quai à une rue':portOf(camp)!=null?'Agrandis le port sur une rive voisine':'Choisis une rive libre sur la mer ou un fleuve'
     status.classList.toggle('invalid',!free&&cells[i]?.id!=='port')
    }else if(id==='quarry'&&!cells[i]){
     const missing=t.unit.findIndex((v,j)=>v>camp.stock[j])
@@ -962,10 +1177,10 @@ export function village(root,camp,onBuild,preview=false,tool=()=>({}),play){
  }
  const clearKeys=()=>arrows.clear()
  // Test hook for scripted browser checks (?essai only): world point to screen pixel.
- if(location.search.includes('essai'))window.mapzeroTest={grid,draw,screen(x,z){
+ if(location.search.includes('essai'))window.mapzeroTest={grid,draw,renderer,scene,camera,screen(x,z){
   const r=canvas.getBoundingClientRect(),v=new T.Vector3(x,sample(x,z),z).project(camera)
   return [r.left+(v.x+1)/2*r.width,r.top+(1-v.y)/2*r.height]
- },look(x,z,zoom){controls.target.set(x,sample(x,z),z);camera.position.copy(controls.target).add(new T.Vector3(.58,.98,.86).setLength(140));if(zoom)camera.zoom=zoom;camera.updateProjectionMatrix();controls.update();draw()}}
+ },look(x,z,zoom,view=[.58,.98,.86]){controls.target.set(x,sample(x,z),z);camera.position.copy(controls.target).add(new T.Vector3(...view).setLength(140));if(zoom)camera.zoom=zoom;camera.updateProjectionMatrix();controls.update();draw()}}
  window.addEventListener('blur',clearKeys)
  window.addEventListener('keydown',key)
  window.addEventListener('keyup',key)
@@ -993,11 +1208,22 @@ export function village(root,camp,onBuild,preview=false,tool=()=>({}),play){
   paint.mark(sites.map(l=>l.i));draw()
   return i!=null?'Clique sur le port pour augmenter sa capacité':'Rive navigable · Clique sur une case de la berge.'
  }
- return {redraw,focus,grid,coast,cameraStep,planning:()=>!!origin,district(){
+ // Camera state, kept across reloads so play resumes where it stopped.
+ function view(){
+  const t=controls.target,c=camera.position
+  return {t:[t.x,t.y,t.z],c:[c.x,c.y,c.z],zoom:camera.zoom}
+ }
+ function setView(v){
+  if(!v?.t||!v?.c)return
+  controls.target.set(...v.t);camera.position.set(...v.c)
+  camera.zoom=T.MathUtils.clamp(v.zoom||1,controls.minZoom,controls.maxZoom)
+  camera.updateProjectionMatrix();controls.update();draw()
+ }
+ return {redraw,focus,grid,coast,cameraStep,view,setView,planning:()=>!!origin,district(){
   focus(false,(districtIndex+1)%grid.hubs.length)
   return (districtIndex+1)+' / '+grid.hubs.length
  },refresh,dispose(){
-  cancelAnimationFrame(orbitFrame);cancelAnimationFrame(frame);cancelAnimationFrame(panFrame);cancelAnimationFrame(hoverFrame);activity?.dispose()
+  cancelAnimationFrame(orbitFrame);cancelAnimationFrame(frame);cancelAnimationFrame(panFrame);cancelAnimationFrame(hoverFrame);clearTimeout(settle);activity?.dispose()
   window.removeEventListener('blur',clearKeys)
   window.removeEventListener('keydown',key)
   window.removeEventListener('keyup',key)

@@ -1,0 +1,17 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {voyages} from '../src/fleet.js'
+const g={day:5,shipping:[{a:0,b:1,sea:true,path:[[0,0],[0,1],[1,1]]}],mail:[],
+ transit:[{a:0,b:1,sea:true,sent:5,due:6,goods:[4,0,0,0,0]},{a:1,b:0,sea:true,sent:3,due:5,goods:[0,0,0,0,0],visitors:2},{a:0,b:1,sea:true,sent:1,due:2,goods:[0,0,0,0,0]}]}
+test('les bateaux partent, naviguent le long du chenal puis accostent',()=>{
+ const dawn=voyages(g,0),dusk=voyages(g,.999)
+ assert.equal(dawn.length,2)
+ // Leaving camp 0 at dawn, from the first point of the channel, heading north.
+ assert.deepEqual(dawn[0].geometry.coordinates,[0,0])
+ assert.ok(Math.abs(dawn[0].properties.bearing)<1)
+ // The return trip is on its last day: two thirds done at dawn, docked by night.
+ assert.ok(Math.abs(dawn[1].geometry.coordinates[0]-.0)<1e-9||dawn[1].geometry.coordinates[1]>.9)
+ assert.equal(dusk[1].properties.docked,1)
+ assert.deepEqual(dusk[1].geometry.coordinates.map(v=>+v.toFixed(3)),[0,0])
+ assert.equal(dusk[1].properties.people,2)
+})

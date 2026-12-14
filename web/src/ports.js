@@ -17,16 +17,39 @@ function channels(water){
  surveys.set(water,next)
  return next
 }
+// A port needs open water in front of it leading to navigable water. The
+// channel may lie a few cells out: a narrow arm or a shallow edge is fine.
 export function berth(c,lot){
  if(!lot?.open)return
  const {water}=c.field,next=channels(water),r=lot.r
- for(const d of dirs){
-  if(!water[r+d]||next[r+2*d]==null||next[r+2*d]<0)continue
-  return {shore:r+d,channel:r+2*d}
+ for(const d of [...dirs,...dirs.map((d,k)=>d+dirs[(k+1)%4])]){
+  if(!water[r+d])continue
+  for(let k=2;k<=5;k++){
+   const j=r+k*d
+   if(!water[j])break
+   if(next[j]!=null&&next[j]>=0)return {shore:r+d,channel:j}
+  }
  }
 }
+// The main port; wings along the bank are drawn and counted with it.
 export function portOf(c){
- for(const i in c.cells)if(c.cells[i].id==='port')return +i
+ let wing
+ for(const i in c.cells)if(c.cells[i].id==='port'){if(!c.cells[i].wing)return +i;wing??=+i}
+ return wing
+}
+export const portMax=8
+export const portLevel=c=>Object.values(c.cells).reduce((n,p)=>n+(p.id==='port'?p.h:0),0)
+// A wing extends the harbour along the bank, next to a port parcel.
+export function wingAt(c,grid,lot){
+ const main=portOf(c)
+ if(main==null||!lot?.open||c.cells[lot.i])return null
+ const water=c.field.water,r=lot.r
+ const shore=dirs.map(d=>r+d).find(j=>water[j])??lot.neighbors.map(j=>grid.lots[j]).find(l=>l&&water[l.r])?.r
+ if(shore==null)return null
+ const near=new Set(lot.corners.flatMap(p=>p.faces??[]))
+ for(const j of lot.neighbors)near.add(j)
+ if(![...near].some(j=>c.cells[j]?.id==='port'))return null
+ return {wing:main,shore}
 }
 export function approach(c,i){
  const {channel,shore}=c.cells[i],next=channels(c.field.water)
@@ -58,7 +81,7 @@ export function atSea(g,a){
 export function portCapacity(g,r){
  const level=Math.min(...[r.a,r.b].map(k=>{
   const c=g.camps[k]
-  return c.cells[portOf(c)]?.h??0
+  return portOf(c)==null?0:portLevel(c)
  }))
  return {level,goods:40*level,people:12*level}
 }

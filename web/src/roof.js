@@ -1,3 +1,4 @@
+import {built} from './courtyard.js'
 import {isStreet} from './streets.js'
 import {dirs,N,X,Y} from './land.js'
 
@@ -50,6 +51,8 @@ export function terraces(cells,grid,group){
   const {id,h}=cells[i],lot=grid.lots[i]
   const supports=j=>cells[j]?.id===id&&cells[j].h>=h
   if(lot.neighbors.every(j=>supports(j)&&cells[j].h>h))tiles.add(i)
+  // A lower block closed in by taller buildings of any kind: a patio.
+  else if(lot.neighbors.length===4&&lot.neighbors.every(j=>built(cells,j,isStreet)&&cells[j].h>h))tiles.add(i)
   const around=new Set(lot.corners.flatMap(p=>p.faces))
   if(around.size>=8&&[...around].every(supports))
    for(const j of around)if(cells[j].h===h)tiles.add(j)

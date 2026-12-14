@@ -43,6 +43,7 @@ export function logistics(g,world,current,{esc,num,commit}){
      <textarea name="letter" maxlength="500" aria-label="Lettre" placeholder="Écrire une lettre au camp…"></textarea>
      <button class="gold">Envoyer ${sea?'le bateau':'la calèche'}</button></form>`:sea?
      (ready?'<p><button id="link" class="gold">Ouvrir la ligne par bateau</button></p>':'<p>Il faut un port dans chacun des deux camps.</p>'):`
+     ${(()=>{const w=(g.trails??[]).find(t=>t.a===a&&t.b===b||t.a===b&&t.b===a);return w?`<article class="mail"><small>Chemin naturel · ${num(w.km)} km · ${days(g,w)} j à pied${w.boats?.length?' · '+w.boats.length+' traversée'+(w.boats.length>1?'s':'')+' en barque':''}</small><p>Sans route, voyageurs et porteurs passent quand même, plus lentement et en petit nombre. Une route accélère les échanges.</p>${summary?'<small>'+summary+'</small>':''}</article>`:''})()}
      <p>Les petites routes et pistes sont prioritaires. Les tronçons manquants sont tracés en suivant le relief. Le camp de départ finance les travaux.</p>
      <div id="quote"><button id="find">Chercher un tracé</button></div>`}
    `}
@@ -62,7 +63,7 @@ export function logistics(g,world,current,{esc,num,commit}){
     if(!world?.style)throw Error('Carte indisponible. Réessaie une fois l’atlas chargé.')
     const route=await navigateWater(current,target,world.style)
     if(!dialog.open||n!==version||!e.target.isConnected)return
-    if(r)Object.assign(r,route)
+    if(r)Object.assign(r,route,{afloat:true})
     else{
      const error=openLine(g,a,b,route)
      if(error)return message(error)

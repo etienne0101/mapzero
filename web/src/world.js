@@ -1,7 +1,21 @@
+import {voyages} from './fleet.js'
 import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import {outline,project,X,Y} from './land'
 import {json} from './tiles'
+// A small sailing boat seen from above, bow up: hull, deck, sail and pennant.
+function boatIcon(){
+ const w=44,h=60,c=new OffscreenCanvas(w,h),x=c.getContext('2d')
+ x.lineJoin='round'
+ x.beginPath();x.moveTo(22,3);x.bezierCurveTo(33,14,34,40,30,56);x.lineTo(14,56);x.bezierCurveTo(10,40,11,14,22,3);x.closePath()
+ x.fillStyle='#6e3b24';x.fill();x.lineWidth=2.4;x.strokeStyle='#2a1a12';x.stroke()
+ x.beginPath();x.moveTo(22,9);x.bezierCurveTo(29,18,29,40,27,51);x.lineTo(17,51);x.bezierCurveTo(15,40,15,18,22,9);x.closePath()
+ x.fillStyle='#d99a57';x.fill()
+ x.beginPath();x.moveTo(7,30);x.quadraticCurveTo(22,20,37,30);x.lineTo(35,35);x.quadraticCurveTo(22,27,9,35);x.closePath()
+ x.fillStyle='#fff6e2';x.fill();x.lineWidth=1.6;x.strokeStyle='#5b4a3a';x.stroke()
+ x.fillStyle='#c24730';x.fillRect(20,14,4,7)
+ return x.getImageData(0,0,w,h)
+}
 export async function globe(onPick,onZoom,onCamp){
  const style=await json(import.meta.env.VITE_MAPTILER_STYLE)
  const keep=['Background','Glacier','Scrub','Wood','Forest','Grass','Sand','Hillshade','Contour','Contour index','Waterway','Waterway intermittent','Water','Water intermittent','Reef']
@@ -60,7 +74,7 @@ export async function globe(onPick,onZoom,onCamp){
  }
  map.on('move',orbital)
  map.on('resize',frame)
- let old=[],active=false,settlements=[],roads=[],shipping=[]
+ let old=[],active=false,settlements=[],roads=[],shipping=[],natural=[]
  const click=e=>{
   if(map.getZoom()<10.5){map.flyTo({center:e.lngLat,zoom:Math.min(map.getZoom()+4.5,12),duration:1250});return}
   onPick(e.lngLat.wrap().toArray(),style)
@@ -79,8 +93,17 @@ export async function globe(onPick,onZoom,onCamp){
   map.addSource('links',{type:'geojson',data:empty})
   for(const [id,width,color] of [['bed',6,'#633f29'],['lane',3,'#ffdb91']])
    map.addLayer({id,type:'line',source:'links',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':color,'line-width':['interpolate',['linear'],['zoom'],6,1,13,width]}})
+  // Natural ways: a dotted footpath, and a short dashed blue stroke where
+  // travellers take a rowing boat across water without a bridge.
+  map.addSource('natural',{type:'geojson',data:empty})
+  map.addLayer({id:'footpath',type:'line',source:'natural',filter:['==',['get','boat'],0],layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#f3dcae','line-opacity':.9,'line-width':['interpolate',['linear'],['zoom'],6,1,13,3],'line-dasharray':[.4,1.8]}})
+  map.addLayer({id:'rowing',type:'line',source:'natural',filter:['==',['get','boat'],1],layout:{'line-cap':'round'},paint:{'line-color':'#bff4ff','line-width':['interpolate',['linear'],['zoom'],6,1.2,13,3.5],'line-dasharray':[1.2,1.2]}})
   map.addSource('sailing',{type:'geojson',data:empty})
   map.addLayer({id:'channel',type:'line',source:'sailing',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#9af2eb','line-width':3,'line-dasharray':[2,1.6]}})
+  map.addImage('boat',boatIcon(),{pixelRatio:2})
+  map.addSource('fleet',{type:'geojson',data:empty})
+  map.addLayer({id:'wake',type:'circle',source:'fleet',filter:['==',['get','docked'],0],paint:{'circle-radius':['interpolate',['linear'],['zoom'],5,3,12,9],'circle-color':'#e9fffb','circle-opacity':.35,'circle-blur':.8}})
+  map.addLayer({id:'boats',type:'symbol',source:'fleet',layout:{'icon-image':'boat','icon-rotate':['get','bearing'],'icon-rotation-alignment':'map','icon-allow-overlap':true,'icon-ignore-placement':true,'icon-size':['interpolate',['linear'],['zoom'],4,.55,9,.85,14,1.3]}})
   map.addSource('settled',{type:'geojson',data:empty})
   map.addLayer({id:'holdings',type:'line',source:'settled',minzoom:8,paint:{'line-color':'#ffdf9d','line-width':2.3}})
   borders()
@@ -101,13 +124,25 @@ export async function globe(onPick,onZoom,onCamp){
  }
  function borders(){
   map.getSource('sailing')?.setData({type:'FeatureCollection',features:shipping.filter(r=>r.path).map(r=>({type:'Feature',properties:{},geometry:{type:'LineString',coordinates:r.path}}))})
+  map.getSource('natural')?.setData({type:'FeatureCollection',features:natural.filter(r=>r.path?.length>1).flatMap(r=>{
+   // Split each way into walking and rowing stretches.
+   const out=[],boat=new Set((r.boats??[]).flatMap(([a,b])=>Array.from({length:b-a},(_,k)=>a+k+1)))
+   let run=[r.path[0]],kind=boat.has(1)?1:0
+   for(let k=1;k<r.path.length;k++){
+    const next=boat.has(k)?1:0
+    if(next!==kind){out.push({kind,run});run=[r.path[k-1]];kind=next}
+    run.push(r.path[k])
+   }
+   out.push({kind,run})
+   return out.filter(p=>p.run.length>1).map(p=>({type:'Feature',properties:{boat:p.kind},geometry:{type:'LineString',coordinates:p.run}}))
+  })})
   map.getSource('links')?.setData({type:'FeatureCollection',features:roads.map(r=>({type:'Feature',properties:{},geometry:{type:'LineString',coordinates:r.path}}))})
   map.getSource('settled')?.setData({type:'FeatureCollection',features:settlements.map(c=>({
    type:'Feature',properties:{},geometry:{type:'MultiLineString',coordinates:outline(c.site,c.center)}
   }))})
  }
- function pins(camps,paths=roads,lines=shipping){
-  shipping=lines
+ function pins(camps,paths=roads,lines=shipping,ways=natural){
+  shipping=lines;natural=ways
   roads=paths
   settlements=camps
   borders()
@@ -119,5 +154,23 @@ export async function globe(onPick,onZoom,onCamp){
    return new maplibregl.Marker({element:el}).setLngLat(project(c.center,X(c.site.anchor),Y(c.site.anchor))).addTo(map)
   })
  }
- return {map,pins,show,style,get opening(){return opening}}
+ // Boats sail along their channel through the game day: one day lasts
+ // fourteen seconds on the globe. Redraw at about ten frames a second.
+ let game=null,sailing=0
+ function fleet(source){
+  game=source
+  cancelAnimationFrame(sailing)
+  let last=0
+  const step=now=>{
+   sailing=requestAnimationFrame(step)
+   if(now-last<95||!active||map.getContainer().offsetParent===null)return
+   last=now
+   const g=game?.()
+   const boats=g?voyages(g,(now/14000)%1):[]
+   map.getSource('fleet')?.setData({type:'FeatureCollection',features:boats})
+   if(!boats.length){cancelAnimationFrame(sailing);sailing=setTimeout(()=>fleet(game),2000)}
+  }
+  sailing=requestAnimationFrame(step)
+ }
+ return {map,pins,show,style,fleet,get opening(){return opening}}
 }

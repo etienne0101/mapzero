@@ -84,3 +84,27 @@ test('échanges automatiques sans route et traversées maintenues après fermetu
  assert.equal(b.stock[0],stock+production(g,b)[0]+load.goods[0])
  assert.equal(gatesFor(g,b,grid).length,1)
 })
+test('le port s’agrandit librement : niveaux au-delà de 4 et ailes le long de la rive',async()=>{
+ const {portLevel,portCapacity,portOf}=await import('../src/ports.js')
+ const g=initial(),c=camp(43.5)
+ c.stock=[999,999,0,0,0]
+ g.camps.push(c)
+ assert.equal(build(g,c,dock.i,'port',false,grid),'')
+ for(let k=1;k<6;k++)assert.equal(build(g,c,dock.i,'port',false,grid),'')
+ assert.equal(c.cells[dock.i].h,6)
+ // A bank parcel next to the port becomes a wing; a far one does not.
+ const water=l=>c.field.water[l.r]
+ const bank=l=>l.open&&!c.cells[l.i]&&(l.neighbors.some(j=>grid.lots[j]&&water(grid.lots[j]))||[1,-1].some(d=>water[l.r+d]))
+ const near=grid.lots.filter(l=>bank(l)&&Math.hypot(l.x-dock.x,l.z-dock.z)<1.6)[0]
+ const far=grid.lots.filter(l=>bank(l)&&Math.hypot(l.x-dock.x,l.z-dock.z)>8)[0]
+ assert.ok(near&&far)
+ assert.equal(build(g,c,near.i,'port',false,grid),'')
+ assert.equal(c.cells[near.i].wing,dock.i)
+ assert.equal(portOf(c),dock.i)
+ assert.match(build(g,c,far.i,'port',false,grid),/rive voisine/)
+ assert.equal(build(g,c,near.i,'port',false,grid),'')
+ assert.equal(portLevel(c),8)
+ // The main port keeps its last level while wings stand.
+ for(let k=0;k<5;k++)build(g,c,dock.i,'remove',false,grid)
+ assert.match(build(g,c,dock.i,'remove',false,grid),/ailes/)
+})

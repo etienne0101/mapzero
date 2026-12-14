@@ -31,3 +31,25 @@ test('le tracé arrondi ne fait plus d’angle vif',()=>{
   assert.ok(cos>Math.cos(Math.PI/3),'angle en '+i)
  }
 })
+test('sur un fleuve sinueux, le tracé arrondi reste sur l’eau',async()=>{
+ const {channelPath,roundPath}=await import('../src/navigation.js')
+ const w=120,mask=new Uint8Array(w*w)
+ // A meandering river two pixels wide.
+ const centre=x=>Math.round(60+22*Math.sin(x/9))
+ for(let x=0;x<w;x++)for(let d=-1;d<=1;d++)mask[x+(centre(x)+d)*w]=1
+ for(let x=1;x<w;x++)for(let y=Math.min(centre(x-1),centre(x));y<=Math.max(centre(x-1),centre(x));y++)mask[x+y*w]=1
+ const path=channelPath(mask,w,2+centre(2)*w,117+centre(117)*w)
+ const wet=([x,y])=>{for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++)if(mask[Math.round(x)+a+(Math.round(y)+b)*w])return true;return false}
+ const round=roundPath(path,7,wet)
+ for(let k=1;k<round.length;k++){
+  const [x,y]=round[k-1],[u,v]=round[k],n=Math.ceil(Math.hypot(u-x,v-y))
+  for(let t=0;t<=n;t++)assert.ok(wet([x+(u-x)*t/n,y+(v-y)*t/n]),'segment '+k+' quitte le fleuve')
+ }
+ const loose=roundPath(path,7)
+ let dry=0
+ for(let k=1;k<loose.length;k++){
+  const [x,y]=loose[k-1],[u,v]=loose[k],n=Math.ceil(Math.hypot(u-x,v-y))
+  for(let t=0;t<=n;t++)if(!wet([x+(u-x)*t/n,y+(v-y)*t/n]))dry++
+ }
+ assert.ok(dry>0,'sans masque, le lissage coupait les méandres')
+})

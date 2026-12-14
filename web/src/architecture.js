@@ -1,6 +1,6 @@
 import {university} from './university.js'
 import {archway,turret,bartizan} from './estates.js'
-import {shops,isResidence,shopFacade} from './commerce.js'
+import {shops,isResidence,shopFacade,prestigeFacade,manner} from './commerce.js'
 import * as T from 'three'
 import {dirs,N,X,Y} from './land.js'
 import {buildings,roofCell,deck,terraces,stairwells} from './roof.js'
@@ -27,9 +27,10 @@ export function architecture(camp,height,put,box,grid,setLot=()=>{},each=null){
   const manor=id==='manor',castle=id==='castle',noble=castle||manor
   const seed=((Math.imul(lead,2654435761)>>>0)%101)/101
   const tone=(color,k)=>new T.Color(color).multiplyScalar(k).getHex()
-  const kind=noble?'ashlar':works?'log':style.kind
+  const prestige=shops[id]?.prestige,gothic=prestige&&manner(style.id)==='gothic'
+  const kind=noble||prestige&&!gothic?'ashlar':works?'log':style.kind
   const trim=castle?0xb39872:works?0x58331f:style.trim
-  const wall=castle?0xc8b99e:manor?0xeed9b3:works?0xb68053:tone(style.wall,.925+.145*seed)
+  const wall=castle?0xc8b99e:manor||prestige&&!gothic?0xeed9b3:works?0xb68053:tone(style.wall,.925+.145*seed)
   const tiles=noble?0x35465b:hall?0x366466:({school:0x88503d,library:0x416463,iron:0x4f4140})[id]||tone(style.roof,.875+.21*seed)
   const rise=manor?.54:hall?.26+lift*.34:style.rise*(academic?1.04:1),stone=0x998a7b,ivory=0xefdbb8
   const decks=hall||castle?new Set():grid?terraces(cells,grid,group):new Set(group.filter(i=>deck(cells,i)))
@@ -111,6 +112,10 @@ export function architecture(camp,height,put,box,grid,setLot=()=>{},each=null){
      }
      function pane(a,b,w,t,color){
       put(15,x+dx*.524+a*dz,y+b,z+dz*.524-a*dx,w,t,.025,color,Math.atan2(dx,dz))
+     }
+     if(prestige&&j<h-(cells[i].homes??0)&&!(!j&&porch!=null)){
+      prestigeFacade(id,j,detail,pane,d===N,style.id,j===h-1)
+      continue
      }
      if(shop&&j&&j<h-(cells[i].homes??0)){
       shopFacade(id,j,detail,pane,d===N)
@@ -231,7 +236,25 @@ export function architecture(camp,height,put,box,grid,setLot=()=>{},each=null){
      const u=Math.abs(d)===1?d:0,v=(d-u)/N
      box(x+u*.46,top+.04,z+v*.46,u?.08:1,.117,u?1:.08,stone)
     }
-    if(!access&&dirs.every(d=>same(near(d),h+1))){
+    // Patio between taller buildings of any kind: terracotta tiles, pots
+    // and triangular shade sails hooked to the surrounding walls.
+    const walls=grid?grid.lots[i].neighbors.map(j=>cells[j]):[]
+    if(grid&&walls.length===4&&walls.every(c=>c&&c.h>h&&c.id!==id)){
+     box(x,top+.052,z,.9,.012,.9,0xc98a62)
+     for(const [a,b] of [[-.3,-.3],[.3,.3],[-.3,.3]])put(8,x+a,top+.064,z+b,.12,.1,.12,0xa4583a)
+     for(const [a,b] of [[-.3,-.3],[.3,.3],[-.3,.3]])put(2,x+a,top+.15,z+b,.17,.16,.17,0x5f8c45)
+     put(6,x+.12,top+.064,z-.1,.16,.09,.16,0x6e4a32)
+     const lift=Math.min(...walls.map(c=>c.h))-h
+     const hook=(u,v,k)=>[x+u*.47,top+Math.min(.42,lift*.5-.04)+k,z+v*.47]
+     const tone=[0xf4ead2,0xe9c07a,0xd9704b,0xf7f1e3][seed*4|0]
+     const flip=seed<.5
+     const sails=[-1,1].map(e=>[[-.95,e],[.95,e],[e*.12,e*.18]].map(([u,v])=>flip?[v,u]:[u,v]))
+     sails.forEach((t,k)=>{
+      const p=t.map(([u,v],n)=>hook(u,v,n===2?-.06:k*.05))
+      face([p[0],p[1],p[2]],0,1,k?tone:0xf7f1e3)
+      for(const [u,v] of t)box(x+u*.47,p[0][1]-.04,z+v*.47,.02,.06,.02,0x3b2f27)
+     })
+    }else if(!access&&dirs.every(d=>same(near(d),h+1))){
      box(x,top+.05,z,.42,.16,.42,0xb87554)
      put(2,x,top+.18,z,.48,.67,.48,0x567439)
     }

@@ -20,6 +20,9 @@ La version native Godot et ses sauvegardes restent indépendantes. Le prototype 
 
 ## Commandes rapides du camp
 
+La partie est sauvegardée après chaque action (écritures regroupées, terrain mis en cache) et toutes les 5 minutes. Au rechargement de la page, y compris après une mise à jour du jeu, on revient dans le camp ouvert avec la même position, le même zoom et le même angle de caméra, ou sur le globe à la même vue. Sur un écran haute densité chargé, la résolution baisse pendant les mouvements de caméra puis revient dès l’arrêt. Les relevés lourds (chemins naturels, recalcul des lignes fluviales) attendent que l’on soit sur le globe.
+
+
 Le nom du camp ouvre le bilan, le choix d’architecture, les chantiers et l’agrandissement. Cliquer à nouveau sur la catégorie active ou sur le pointeur replie les outils. Échap annule d’abord le point de départ ou ferme le bilan.
 
 | Touches | Commande |
@@ -61,6 +64,12 @@ La recherche limite le couloir à 32 tuiles par source et le réseau existant à
 
 À chaque extrémité de la liaison, un boulevard d’accès est inclus dans la route et un panneau indique la destination. Cliquer sur le nom du camp dans le panneau de circulation cadre la perspective du boulevard vers la brume et place l’horloge d’animation près du passage d’un convoi ou d’un voyageur. Les flèches indiquent les nombres d’arrivées et de départs du jour. Si le terrain est occupé, le jeu cherche une double rangée libre à proximité. À défaut, il place le panneau près d’une rue existante ou sur le terrain constructible le plus proche. Les bâtiments restent en place.
 
+### Chemins naturels et barques
+
+Sans route, les camps restent reliés. Chaque paire de camps distants de moins de 120 km reçoit en arrière-plan un **chemin naturel**, calculé sur le relief Terrain RGB et l’eau des tuiles. Il contourne les pentes (le coût croît avec le carré de la pente), évite les lignes droites et prend la barque là où aucun pont ne franchit l’eau. Sur le globe, il apparaît en pointillés beiges, avec des tirets bleus pour les traversées en barque. Le panneau **Routes et poste** affiche sa longueur, sa durée et le nombre de traversées.
+
+Les échanges y passent automatiquement, plus lentement (45 % de la vitesse de la calèche) et en petit nombre : 4 unités par ressource et 3 visiteurs au plus par sens. En ville, les voyageurs entrent à pied par le bord du camp tourné vers l’autre camp, sous un panneau ⇢. Une route construite ensuite prend le relais.
+
 Les échanges automatiques sont activés par défaut. **Routes et poste** permet de les suspendre par liaison et de consulter les trajets. Les visiteurs partent dès l’ouverture, restent domiciliés chez eux et reprennent la route le jour de leur arrivée. Leurs déplacements n’augmentent pas la population permanente. Les envois en cours vont à leur terme, retours compris.
 
 Chaque jour, après les livraisons, le camp réserve 16 bois, 14 pierres, 8 briques, 5 fers, 3 ors et les besoins immédiats de ses chantiers. Le surplus peut couvrir les pénuries voisines ou réduire un écart de stock d’au moins 40 unités. Un convoi transporte jusqu’à 8 unités par ressource et par sens. Le calcul inclut les marchandises déjà en route. Les réserves sont débitées au départ et créditées à l’arrivée. Les envois manuels restent indépendants.
@@ -77,6 +86,14 @@ Juxtaposer au moins quatre cases du même revêtement en carré de 2 × 2 pour c
 
 [Voir la place des Halles](../captures/web/halles.jpg) · [Voir la cathédrale](../captures/web/vitraux.jpg)
 
+Les commerces de prestige (**Bijouterie**, **Banque**, **Bureau de poste**, **Étude de notaire**) prennent le style noble de leur région : fenêtres en arc brisé, pinacles et chaînages de pierre en Europe du Nord, arcades, balcons en fer forgé et fleurs en Europe du Sud, pilastres et frontons ailleurs. Chaque maison a son détail : vitrine à bijoux, colonnes de banque, horloge et enseigne de poste, plaques de laiton du notaire.
+
+[Rue de prestige au nord](../captures/web/prestige-nord.jpg) · [Rue de prestige au sud](../captures/web/prestige-sud.jpg)
+
+Un terrain vide fermé de bâtiments sur ses quatre côtés devient un jardin de cour : pelouse, buis, fleurs, bassin ou arbre, banc. Un bâtiment plus bas entouré de bâtiments plus hauts devient un patio à l’étage : carreaux de terre cuite, pots, et deux voiles triangulaires tendues entre les murs. Entre deux bâtiments d’au moins trois niveaux de part et d’autre d’une rue, des guirlandes de fanions colorés ou parfois un drapeau s’accrochent, le plus souvent en diagonale, d’une façade à la suivante de l’autre côté, plus rarement face à face.
+
+[Jardin de cour](../captures/web/cour-jardin.jpg) · [Patio à voiles](../captures/web/patio.jpg) · [Guirlandes](../captures/web/guirlandes.jpg)
+
 ## Vie du camp
 
 **Atelier → Heure de pointe** montre un quartier de 36 habitants. Cliquer sur l’heure pour passer au créneau suivant ou sur le bouton de pause pour arrêter les déplacements. La journée animée de 6 h à 22 h se répète en trois minutes. La production, les chantiers et les livraisons interurbaines gardent leur calendrier de jeu. Rejouer les trajets ne change aucun stock.
@@ -86,6 +103,20 @@ Juxtaposer au moins quatre cases du même revêtement en carré de 2 × 2 pour c
 - **Flux** colore la chaussée selon la fréquentation cumulée sur la journée. Une charrette compte pour deux passages à pied dans la couleur. L’échelle s’adapte à la rue la plus fréquentée, avec un minimum de six passages. Survoler une rue affiche les deux comptages séparés. Survoler une maison permet de voir les emplois de ses habitants.
 
 [Voir les déplacements](../captures/web/circulation.jpg) · [Voir la carte des flux](../captures/web/flux.jpg)
+
+### Logement, offre et demande
+
+Chaque emploi demande un logement. Les lieux de travail créent la demande, les colons, maisons, manoirs et châteaux forment l’offre. S’il manque des places, des abris de fortune (tipis, huttes de terre, bâches, feux de camp et vagabonds) apparaissent sur les terrains libres autour des lieux de travail, en proportion de leurs emplois, à cinq cases au plus et dans la limite de 36 abris par camp. Ils n’empêchent pas de construire. Bâtir des maisons les fait disparaître.
+
+L’université et les commerces de prestige attirent des familles de notables qui demandent des manoirs et des châteaux (un par étage de manoir, deux par étage de château). Une fois logés, les notables en haut-de-forme ou à ombrelle se promènent vers les commerces de prestige, les cafés, les jardins et l’université, ce qui anime les quartiers riches.
+
+**Stats**, dans la barre du camp ou dans la liste des camps du globe, résume tous les camps (habitants, logements, emplois, sans-logis, notables, production) puis détaille l’offre et la demande du camp actif.
+
+[Abris de fortune](../captures/web/abris.jpg) · [Statistiques](../captures/web/statistiques.jpg)
+
+Supprimer un camp depuis la liste du globe ouvre une fenêtre de confirmation qui rappelle les constructions et liaisons perdues. Sur le globe, les bateaux des envois maritimes quittent le port de départ, suivent la route arrondie et accostent à l’arrivée.
+
+[Confirmation de suppression](../captures/web/suppression-camp.jpg) · [Bateaux sur le globe](../captures/web/bateaux.jpg)
 
 ## Territoire
 
@@ -102,17 +133,17 @@ Les autres voies se dessinent au clic ou en glissant. **Point à point** permet 
 | Revêtement | Largeur | Bois | Pierre | Briques |
 |---|---:|---:|---:|---:|
 | Chemin de terre | ½ | 0 | 1 | 0 |
-| Rue piétonne | ½ | 0 | 2 | 1 |
+| Rue piétonne (pavés gris clair en épi) | ½ | 0 | 2 | 1 |
 | Voie romaine | 1 | 0 | 4 | 0 |
 | Voie arborée | 1 | 3 | 2 | 0 |
 | Boulevard | 2 | 4 | 6 | 2 |
 | Mur | 1 bord | 0 | 4 | 0 |
 | Quai | Sur berge | 2 | 4 | 0 |
-| Pont | Rive à rive | 5 | 3 | 0 |
+| Pont de bois / pierre / double | Rive à rive, ≤ 500 m | 6 / 1 / 2 | 1 / 7 / 13 | 0 |
 
-Le **Mur** suit le trait entre les deux clics, dans n’importe quelle direction, avec un pilier à chaque angle puis tous les 1,4 parcelle. Une enceinte fermée se remplit d’une cour en gravier découpée exactement le long du mur. Le **Quai** relie deux points de la même berge : il longe la rive, se lisse dans les courbes et porte une margelle et des bornes côté eau. Le **Pont** franchit l’eau entre deux rives opposées, dans la limite de la portée réglée par le super admin (140 m par défaut). Sa rive d’arrivée peut servir de point de départ à une extension du territoire.
+Le **Mur** suit le trait entre les deux clics, dans n’importe quelle direction, avec un pilier à chaque angle puis tous les 1,4 parcelle. Une enceinte fermée se remplit d’une cour en gravier découpée exactement le long du mur. Le **Quai** relie deux points de la même berge : il longe la rive, se lisse dans les courbes et porte une margelle et des bornes côté eau. Le **Pont** franchit l’eau entre deux rives opposées, dans n’importe quelle direction, dans la limite de la portée réglée par le super admin (500 m par défaut). Trois modèles : **pont de bois** (6 bois, 1 pierre, tablier sur pilotis), **pont de pierre** (1 bois, 7 pierres, arches en plein cintre) et **double pont de pierre** (2 bois, 13 pierres, 1 fer, deux étages d’arcades). Sans route, les habitants marchent quand même sur le terrain, plus lentement : leurs trajets suivent les courbes de niveau, se regroupent sur les passages déjà empruntés et marquent le sol d’une sente d’autant plus claire qu’elle est fréquentée. Ces traces aident à décider où poser les rues. Sa rive d’arrivée peut servir de point de départ à une extension du territoire.
 
-[Voir le pont](../captures/web/pont.jpg) · [le quai](../captures/web/quai.jpg) · [l’enceinte](../captures/web/enceinte.jpg)
+[Voir le pont](../captures/web/pont.jpg) · [bois](../captures/web/pont-bois.jpg) · [pierre](../captures/web/pont-pierre.jpg) · [double](../captures/web/pont-double.jpg) · [sentes](../captures/web/sentiers.jpg) · [chemin naturel](../captures/web/chemin-naturel.jpg) · [le quai](../captures/web/quai.jpg) · [l’enceinte](../captures/web/enceinte.jpg)
 
 Les demi-voies sont centrées et réservent leur parcelle entière. Le boulevard mobilise deux parcelles. Pour enlever un tronçon, choisir **Gomme** et viser son bord. Les parcelles encore utilisées par un autre tronçon restent en place. Le terrain et la chaussée partagent le même maillage. La grille garde quatre voisins par parcelle, ce qui permet de longues rangées droites. Ses rangées ont des largeurs inégales et se courbent doucement selon les pentes, les rives et jusqu’à cinq centralités. Elle apparaît au survol sur une soixantaine de parcelles autour du curseur, puis s’efface. Les sauvegardes de l’ancienne grille sont replacées une fois à la position la plus proche. Le bouton **Quartier suivant** parcourt ces centres. Les adresses logiques des bâtiments restent stables, y compris après une extension. **Atelier → Quartier et voirie** présente les cinq revêtements ensemble.
 
@@ -157,10 +188,10 @@ Chaque bâtiment est mis en cache avec son voisinage immédiat. Une construction
 ## Carrière et navigation
 
 - **R** sélectionne la carrière dès le premier jour. Le coût initial est de 8 bois. Survoler une parcelle libre pour voir le bâtiment avant de cliquer.
-- Dans **Bâtir → Port**, la caméra vise une rive disponible. Un camp peut avoir un port, pour 14 bois et 10 pierres par défaut. Le chenal doit être assez large (environ trois cellules du relevé, soit 37,5 m en ligne droite) et atteindre le bord du terrain étudié.
+- Dans **Bâtir → Port**, la caméra vise une rive disponible. Le premier quai coûte 14 bois et 10 pierres par défaut. Il suffit d’une eau libre devant la parcelle menant, à cinq cellules au plus, à un chenal qui atteint le bord du terrain étudié : un bras étroit ou une berge peu profonde conviennent.
 - Poser une rue contre chaque port et la prolonger vers les halles, les logements et les ateliers. Dans **Routes, ports et poste → Port**, choisir le deuxième camp et ouvrir la ligne. Les envois manuels peuvent inclure jusqu’à douze visiteurs disponibles. Les échanges automatiques démarrent au jour suivant.
 - Le bouton ⚓ de la destination montre les mouvements du jour. Les voyageurs rentrent chez eux. Les réserves sont débitées au départ et créditées à l’arrivée, même si la ligne ferme en chemin. Les animations rejouent les événements de la journée sans modifier les stocks.
-- Ouvrir la ligne cherche un chenal continu sur les tuiles d’eau MapTiler : mers, lacs et fleuves. Le tracé reste au milieu du lit, franchit une langue de terre de quelques pixels (écluse ou pont absents des données) et refuse un isthme large. Il est ensuite lissé en courbes et dessiné en pointillés sur le globe. Le délai suit cette distance navigable, à 60 km par jour.
-- Cliquer à nouveau sur un port l’agrandit, jusqu’au niveau 4 : embarcadère, entrepôt, phare, puis halle. La capacité d’une ligne dépend du plus petit des deux ports, soit 40 marchandises et 12 voyageurs par jour et par niveau. Carrières et mines d’or s’agrandissent de la même façon, jusqu’à 7 gradins.
+- Ouvrir la ligne cherche un chenal continu sur les tuiles d’eau MapTiler : mers, lacs et fleuves. Le relevé est plus fin (1024 pixels) et le lissage ne garde un point que s’il reste sur l’eau, si bien qu’une ligne fluviale suit les méandres sans couper les boucles. Les lignes déjà ouvertes sont recalculées une fois en arrière-plan. Le tracé reste au milieu du lit, franchit une langue de terre de quelques pixels (écluse ou pont absents des données) et refuse un isthme large. Il est ensuite lissé en courbes et dessiné en pointillés sur le globe. Le délai suit cette distance navigable, à 60 km par jour.
+- Cliquer à nouveau sur un port l’agrandit, jusqu’au niveau 8 : embarcadère, entrepôt, phare, halle, navire à quai, puis hangars et marchandises. Toute parcelle de rive voisine d’un quai devient une **aile du port** (jetée, hangar, grue, piles de marchandises), elle-même agrandissable jusqu’au niveau 8. Le port s’étend ainsi le long de la rive autant qu’on veut. Le quai principal ne peut être retiré qu’après ses ailes. La capacité d’une ligne dépend du plus petit des deux ports, calculée sur la somme des niveaux du quai et des ailes : 40 marchandises et 12 voyageurs par jour et par niveau. Carrières et mines d’or s’agrandissent de la même façon, jusqu’à 7 gradins.
 
-[Départ](../captures/web/port-depart.jpg) · [Arrivée](../captures/web/port-arrivee.jpg) · [Liaison en mer](../captures/web/liaison-mer.jpg) · [Liaison par le Rhône](../captures/web/liaison-fleuve.jpg)
+[Port et ailes](../captures/web/port-ailes.jpg) · [Ligne sur le Rhône](../captures/web/rhone.jpg) · [Départ](../captures/web/port-depart.jpg) · [Arrivée](../captures/web/port-arrivee.jpg) · [Liaison en mer](../captures/web/liaison-mer.jpg) · [Liaison par le Rhône](../captures/web/liaison-fleuve.jpg)

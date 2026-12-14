@@ -1,4 +1,5 @@
-import {berth,portOf,seaLink,atSea,remaining} from './ports.js'
+import {bridgeTypes} from './waterfront.js'
+import {berth,portOf,seaLink,atSea,remaining,wingAt,portMax} from './ports.js'
 import {exchanges} from './exchanges.js'
 import {shops,isShop,residences,usableFloors} from './commerce.js'
 import {work,clearZone} from './zones.js'
@@ -8,8 +9,8 @@ export const keys=['Bois','Pierre','Briques','Fer','Or']
 export const factors={
  Forêt:[1.65,.8,.65,1,.85],Plaine:[1,1,1,1,1],Rocailles:[.65,1.65,.65,1.4,1.2],Alluvions:[.85,.7,1.8,.7,1]
 }
-export const bounds={goldCost:['Or par extension',1,500,1],woodKm:['Bois par km',0,99,1],stoneKm:['Pierre par km',0,99,1],speed:['Calèche (km / jour)',1,60,1],area:['Surface cible (km²)',.5,1.3,.1],slope:['Pente maximale (%)',3,45,1],range:['Écart vertical au centre (m)',5,150,1],span:['Portée des ponts (m)',30,240,5],settlers:['Habitants initiaux',1,50,1],expand:['Population pour un autre camp',0,200,1],housing:['Habitants par maison',1,20,1],floors:['Étages autorisés',1,7,1]}
-export const defaults={goldCost:10,woodKm:4,stoneKm:6,speed:12,area:1,slope:18,range:55,span:140,settlers:6,expand:18,housing:4,floors:7}
+export const bounds={goldCost:['Or par extension',1,500,1],woodKm:['Bois par km',0,99,1],stoneKm:['Pierre par km',0,99,1],speed:['Calèche (km / jour)',1,60,1],area:['Surface cible (km²)',.5,1.3,.1],slope:['Pente maximale (%)',3,45,1],range:['Écart vertical au centre (m)',5,150,1],span:['Portée des ponts (m)',30,1000,10],settlers:['Habitants initiaux',1,50,1],expand:['Population pour un autre camp',0,200,1],housing:['Habitants par maison',1,20,1],floors:['Étages autorisés',1,7,1]}
+export const defaults={goldCost:10,woodKm:4,stoneKm:6,speed:12,area:1,slope:18,range:55,span:500,settlers:6,expand:18,housing:4,floors:7}
 const row=(name,cost,pop=0,requires='',yielding=null)=>({name,cost:[...cost,...Array(5-cost.length).fill(0)],pop,requires,yielding,open:false,enabled:true})
 export const catalog={
  home:row('Maison',[6,3]), saw:row('Scierie',[4,6],0,'',[0,9]), quarry:row('Carrière',[8],0,'',[1,8]),
@@ -19,6 +20,8 @@ export const catalog={
  market:row(shops.market.name,[12,7,10,2],18,'kiln'),
  grocer:row(shops.grocer.name,[6,4]),bakery:row(shops.bakery.name,[7,5]),cafe:row(shops.cafe.name,[6,5]),
  bar:row(shops.bar.name,[8,5]),restaurant:row(shops.restaurant.name,[10,6,3],10,'kiln'),
+ post:row(shops.post.name,[8,10,6],20,'school'),notary:row(shops.notary.name,[8,12,8,0,2],30,'library'),
+ jeweler:row(shops.jeweler.name,[6,10,6,2,6],30,'market'),bank:row(shops.bank.name,[10,18,12,4,8],40,'market'),
  college:row('Université',[20,15,18,8,4],30,'library'),
  manor:row('Manoir',[16,18,8,2],500),castle:row('Château',[18,30,14,4,2],500),
  garden:row('Jardin',[2]),monument:row('Monument',[3,6,2]),path:row('Chemin de terre',[0,1]),pedestrian:row('Rue piétonne',[0,2,1]),roman:row('Voie romaine',[0,4]),avenue:row('Voie arborée',[3,2]),boulevard:row('Boulevard',[4,6,2]),wall:row('Mur',[0,4]),quay:row('Quai',[2,4]),bridge:row('Pont',[5,3])
@@ -66,7 +69,7 @@ export function advance(g){
    goods:[0,0,0,0,0],sent:g.day,due:g.day+(m.due-m.sent)})
   m.received=true
  }
- if(g.roads.length||g.shipping?.length||g.transit?.length)exchanges(g,days)
+ if(g.roads.length||g.shipping?.length||g.transit?.length||g.trails?.length)exchanges(g,days)
  for(const c of g.camps)if(work(c))updated.add(c)
  return updated
 }
@@ -121,7 +124,8 @@ export function build(g,c,i,id,vertical=false,grid,edge){
    }
    return ''
   }
-  if(prev.id==='port'&&prev.h===1){
+  if(prev.id==='port'&&prev.h===1&&!prev.wing){
+   if(Object.values(c.cells).some(p=>p.wing!=null))return 'Retire d’abord les ailes du port.'
    const a=g.camps.indexOf(c)
    if(g.shipping?.some(r=>r.a===a||r.b===a)||atSea(g,a))return 'Ferme les lignes et attends la fin des traversées.'
   }
@@ -149,16 +153,19 @@ export function build(g,c,i,id,vertical=false,grid,edge){
   if(grid?!grid.lots[j]?.open:!c.site.mask[j]||c.site.bridges.some(b=>b.includes(j))||c.field.water[j])return 'Emprise non constructible'
   if(isStreet(id)&&c.cells[j])return 'Emplacement déjà occupé'
  }
- const dock=id==='port'&&berth(c,grid?.lots[i])
+ let dock=id==='port'&&berth(c,grid?.lots[i])
  if(id==='port'&&prev?.id!=='port'){
-  if(portOf(c)!=null)return 'Ce camp possède déjà un port.'
-  if(!dock)return 'Choisis une rive libre sur la mer ou un fleuve large.'
+  if(portOf(c)!=null){
+   // Further parcels along the bank become wings of the same harbour.
+   dock=grid&&wingAt(c,grid,grid.lots[i])
+   if(!dock)return 'Agrandis le port sur une rive voisine d’un quai du port.'
+  }else if(!dock)return 'Choisis une rive libre sur la mer ou un fleuve.'
  }
  const upstairs=id==='home'&&isShop(prev?.id)
  if(prev?.homes&&isShop(id)&&prev.id===id)return 'Maison au sommet · Retire les logements avant d’étendre le commerce.'
  if(!line&&prev&&!upstairs&&prev.id!==id)return 'Retire d’abord le bâtiment existant.'
- if(id==='port'&&prev?.h>=4)return 'Port au niveau maximal'
- if(!line&&prev&&(prev.h>=g.rules.floors||['path','garden','wall'].includes(id)))return 'Hauteur maximale'
+ if(id==='port'&&prev?.h>=portMax)return 'Port au niveau maximal'
+ if(!line&&prev&&id!=='port'&&(prev.h>=g.rules.floors||['path','garden','wall'].includes(id)))return 'Hauteur maximale'
  const b=g.catalog[id],lock=reason(g,c,id)
  if(lock)return lock
  const stock=c.stock??g.stock
@@ -194,12 +201,14 @@ export function migrate(g){
  if(!g.sevenLevels&&g.rules?.floors===5)g.rules.floors=7
  g.sevenLevels=true
  g.rules={...defaults,...g.rules}
+ // Bridges were limited to 140 m: lift old saves to the new 500 m span.
+ if(!g.longBridges){g.rules.span=Math.max(g.rules.span,defaults.span);g.longBridges=true}
  g.rules.floors=Math.min(7,g.rules.floors)
  g.transit??=[]
  g.catalog={...structuredClone(catalog),...g.catalog}
  if(g.catalog.market.name==='Marché')g.catalog.market.name=shops.market.name
  if(g.catalog.path.name==='Chemin')g.catalog.path.name=catalog.path.name
- g.roads??=[];g.mail??=[]
+ g.roads??=[];g.mail??=[];g.trails??=[]
  // Split legacy shared stores exactly once, including the remainders.
  const n=g.camps.length
  g.camps.forEach((c,i)=>{
@@ -210,7 +219,8 @@ export function migrate(g){
 }
 export const roadBetween=(g,a,b)=>g.roads.find(r=>r.a===a&&r.b===b||r.a===b&&r.b===a)
 export const fare=(g,r)=>[Math.ceil(r.km*g.rules.woodKm),Math.ceil(r.km*g.rules.stoneKm)]
-export const days=(g,r)=>Math.max(1,Math.ceil(r.km/(r.sea?60:g.rules.speed)))
+// On foot and by rowing boat, a natural way is a little under half as fast.
+export const days=(g,r)=>Math.max(1,Math.ceil(r.km/(r.sea?60:r.natural?g.rules.speed*.45:g.rules.speed)))
 export function pave(g,r){
  if(r.a===r.b||roadBetween(g,r.a,r.b)||!r.path?.length||!(r.km>0))return 'Liaison invalide ou déjà ouverte.'
  const charge=fare(g,r),stock=g.camps[r.a].stock
@@ -243,7 +253,8 @@ export function send(g,a,b,goods,books,plan,letter,sea=false,visitors=0){
 }
 
 export function quoteLine(g,c,id,plan,commit=false){
- const cost=g.catalog[id].cost.map(v=>v*(plan.count||0))
+ const unit=id==='bridge'&&bridgeTypes[plan.kind]?bridgeTypes[plan.kind].cost:g.catalog[id].cost
+ const cost=unit.map(v=>v*(plan.count||0))
  const stock=c.stock??g.stock
  const k=cost.findIndex((n,j)=>n>stock[j])
  const error=plan.error||reason(g,c,id)||(k<0?'':'Il manque '+(cost[k]-stock[k])+' de '+keys[k].toLowerCase())
@@ -252,4 +263,14 @@ export function quoteLine(g,c,id,plan,commit=false){
   Object.assign(c.cells,plan.patch)
  }
  return {cost,error}
+}
+
+// Delete one camp. Lines, roads and trips that touch it are dropped and
+// every other reference is renumbered, since camps are addressed by index.
+export function removeCamp(g,k){
+ const [gone]=g.camps.splice(k,1)
+ const shift=i=>i>k?i-1:i
+ const keep=list=>(list??[]).filter(r=>r.a!==k&&r.b!==k).map(r=>Object.assign(r,{a:shift(r.a),b:shift(r.b)}))
+ g.roads=keep(g.roads);g.shipping=keep(g.shipping);g.transit=keep(g.transit);g.mail=keep(g.mail);g.trails=keep(g.trails)
+ return gone
 }

@@ -31,6 +31,31 @@ export function freeWall(grid,cells,a,b){
  }
  return {patch,count:Math.ceil(length),error:Object.keys(patch).length?'':'Mur déjà construit.'}
 }
+// Every parcel a straight stroke crosses, in order, whatever its heading.
+export function chord(grid,a,b){
+ const out=[],dx=b.x-a.x,dz=b.z-a.z
+ let lot=grid.lots[a.i],t=0
+ while(lot&&t<1&&out.length<400){
+  if(out.at(-1)?.lot!==lot)out.push({lot,t})
+  let stop=1,next
+  for(const e of lot.edges){
+   const u=e.q.x-e.p.x,v=e.q.z-e.p.z,det=dx*v-dz*u
+   if(Math.abs(det)<1e-9)continue
+   const x=e.p.x-a.x,z=e.p.z-a.z
+   const k=(x*v-z*u)/det,s=(x*dz-z*dx)/det
+   if(k>t+1e-7&&k<stop&&s>=-1e-7&&s<=1+1e-7){stop=k;next=e.a===lot.i?e.b:e.a}
+  }
+  out.at(-1).end=stop
+  t=stop;lot=next>=0?grid.lots[next]:null
+ }
+ return out
+}
+// Three bridge types, priced per parcel crossed.
+export const bridgeTypes={
+ wood:{name:'Pont de bois',cost:[6,1,0,0,0]},
+ stone:{name:'Pont de pierre',cost:[1,7,0,0,0]},
+ double:{name:'Double pont de pierre',cost:[2,13,0,1,0]}
+}
 // A lot touches the water through the raster or through an adjacent lot:
 // the irregular mesh does not always land lot centres on the raster cells.
 export function bank(c,l,grid){
@@ -40,7 +65,7 @@ export function bank(c,l,grid){
 }
 // Follow contiguous shore parcels. A bridge instead crosses one continuous
 // strip of water, between two dry, accessible approaches.
-export function crossing(c,grid,a,b,id,span,blocked){
+export function crossing(c,grid,a,b,id,span,blocked,kind='wood'){
  const quay=id==='quay',water=l=>c.field.water[l.r]
  const free=l=>!c.cells[l.i]||isStreet(c.cells[l.i].id)&&!waterfront(c.cells[l.i].id)
  const landing=!quay&&!b.open&&!water(b)&&!blocked?.[b.r]&&Math.max(Math.abs(X(b.r)),Math.abs(Y(b.r)))<M-2
@@ -48,6 +73,21 @@ export function crossing(c,grid,a,b,id,span,blocked){
  if(quay&&(!bank(c,a,grid)||!bank(c,b,grid)))return {error:'Les deux points doivent longer l’eau.'}
  const len=distance(a,b)
  if(!quay&&len*S>span)return {error:'Portée maximale · '+span+' m'}
+ if(!quay){
+  // A bridge runs dead straight from bank to bank, at any heading. It may
+  // pass over islets and sandbanks, never over a building.
+  const run=chord(grid,a,b)
+  if(run.at(-1)?.lot!==b)return {error:'Choisis deux rives opposées.'}
+  const inner=run.slice(1,-1).map(r=>r.lot)
+  if(!inner.some(water))return {error:'Le pont doit franchir l’eau.'}
+  if(inner.some(l=>c.cells[l.i]&&(waterfront(c.cells[l.i].id)||!isStreet(c.cells[l.i].id))))return {error:'Le pont croise une construction.'}
+  const type=bridgeTypes[kind]?kind:'wood',patch={},group=id+':'+run.map(r=>r.lot.i).join('.')
+  run.forEach(({lot,t,end},k)=>{
+   const m=k===0?0:k===run.length-1?1:(t+end)/2
+   patch[lot.i]={id,h:1,group,kind:type,...(landing&&lot===b?{landing:b.r}:null),point:{x:a.x+(b.x-a.x)*m,z:a.z+(b.z-a.z)*m},next:run[k+1]?.lot.i,prior:c.cells[lot.i]}
+  })
+  return {count:run.length,patch,kind:type}
+ }
  const queue=[a],prev=new Map([[a,null]])
  for(const l of queue){
   if(l===b)break
@@ -111,6 +151,48 @@ export function drawDeck(cell,cells,sample,put){
    const bx=p.x-side*v*.37,bz=p.z+side*u*.37
    put(6,bx,h(p)+.03,bz,.075,.11,.075,0x3e3b37)
    put(6,bx,h(p)+.13,bz,.1,.03,.1,0x3e3b37)
+  }
+  return
+ }
+ if(cell.kind==='stone'||cell.kind==='double'){
+  // Dressed stone: a paved deck between parapets, a pier at each joint
+  // and a stepped arch ring under each span. The double bridge adds a
+  // lower arcade, wider piers and a broader roadway.
+  const double=cell.kind==='double',wide=double?1.02:.86,stone=0xbcae95,dark=0x9c8e78,pave=0xd2c4a6
+  beam(0,-.2,wide,.2,stone)
+  beam(0,-.005,wide-.1,.03,pave)
+  for(const s of [-1,1]){
+   beam(s*(wide/2-.04),0,.08,.13,stone)
+   beam(s*(wide/2-.04),.13,.1,.025,0xe1d5bb)
+  }
+  // Arcades drawn in vertical slices: each slice fills from the arch's
+  // intrados up to the level above, so the round openings read clearly.
+  const water=sample(x,z),bottom=y-.2,lean=(h(q)-h(p))
+  const along=(t,yy,w,hh,c,d=wide-.04)=>put(0,x+u*t*length,yy+lean*t,z+v*t*length,w,hh,d,c,angle)
+  function arcade(lo,hi,parts){
+   const span=1/parts,rise=Math.max(.06,hi-lo)
+   for(let n=0;n<parts;n++){
+    const c0=-.5+span*(n+.5)
+    // Pier at the start of each arch, slightly wider than the slices.
+    along(-.5+span*n,water-.3,length*span*.2,lo-water+.3+rise*.3,dark,wide+.06)
+    for(let k=0;k<8;k++){
+     const f=(k+.5)/8-.5,t=c0+f*span*.8,curve=lo+rise*.3+rise*.66*Math.sqrt(1-(2*f)**2)
+     along(t,curve,length*span*.8/8+.01,hi-curve,stone)
+    }
+   }
+  }
+  if(double){
+   const mid=water+(bottom-water)*.52
+   arcade(water,mid,1)
+   along(0,mid,length+.02,.035,0xcabda3,wide+.04)
+   arcade(mid+.035,bottom,1)
+  }else arcade(water,bottom,1)
+  // Cutwater at the foot of each pier, and a lamp on every other pier.
+  put(0,p.x,water-.3,p.z,double?.44:.34,.42,wide+.2,0x8c806c,angle)
+  if((Math.round(p.x*5+p.z*11)&1)===0)for(const s of [-1,1]){
+   const lx=p.x-s*v*(wide/2-.04),lz=p.z+s*u*(wide/2-.04)
+   put(6,lx,h(p)+.15,lz,.025,.22,.025,0x2d2a27)
+   put(5,lx,h(p)+.37,lz,.06,.06,.06,0xf3d68a)
   }
   return
  }
