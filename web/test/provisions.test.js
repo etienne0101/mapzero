@@ -208,3 +208,21 @@ test('les stocks de bois et pierre continuent à croître au-dessus des réserve
  assert.deepEqual(c.balance.materials[0],{made:11,trade:0,works:5,net:6})
  assert.deepEqual(c.balance.materials[1],{made:10,trade:0,works:2,net:7})
 })
+
+test('briques et fer restent disponibles au-dessus du seuil, après paiement des chantiers',()=>{
+ const g=initial(),c=camp()
+ c.site={...site,region:'Plaine'}
+ c.stock.fill(500)
+ g.camps.push(c)
+ c.cells[at(0)]={id:'kiln',h:1}
+ c.cells[at(1)]={id:'iron',h:2}
+ for(let n=0;n<10;n++)advance(g)
+ assert.deepEqual(c.stock.slice(2,4),[570,570])
+ assert.deepEqual(c.balance.externalGoods.slice(2,4),[1,1])
+ const project=garden(c)
+ project.done=0;project.cost=[0,0,20,10,0]
+ advance(g)
+ assert.deepEqual(c.balance.materials[2],{made:8,trade:0,works:4,net:4})
+ assert.deepEqual(c.balance.materials[3],{made:8,trade:0,works:2,net:5})
+ assert.deepEqual(c.balance.externalGoods.slice(2,4),[0,1])
+})

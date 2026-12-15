@@ -247,4 +247,4 @@ Les arrivées extérieures utilisent le port. Les escales apportent quelques mat
 
 Le panneau **Vie des quartiers** propose jusqu’à trois actions compatibles avec les réserves et les emplacements disponibles. Un clic sélectionne l’outil et éclaire les parcelles possibles. La construction ou la suppression demande un clic sur la carte. Échap annule la sélection.
 
-Les stocks affichent la variation nette du dernier changement de jour. Survoler une ressource pour distinguer production, échanges, chantiers et exports. Avant le premier bilan, seule la production brute est affichée. Les ventes hors territoire de bois et de pierre sont limitées au cinquième de la production supplémentaire disponible, arrondi vers le bas.
+Les stocks affichent la variation nette du dernier changement de jour. Survoler une ressource pour distinguer production, échanges, chantiers et exports. Avant le premier bilan, seule la production brute est affichée. Les ventes hors territoire de bois, de pierre, de briques et de fer sont limitées au cinquième de la production supplémentaire disponible, arrondi vers le bas.

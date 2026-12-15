@@ -98,8 +98,8 @@ export function exportSurplus(g,c,income,before){
   let reserve=3*Math.max(...Object.values(g.catalog).map(b=>b.cost[k]))
   for(const z of Object.values(c.zones??{}))if(z.done<z.days)
    reserve+=z.cost[k]-Math.ceil(z.cost[k]*z.done/z.days)
-  // Keep at least 80% of spare timber and stone available to build.
-  const offer=k<2?Math.floor(made/5):made
+  // Keep at least 80% of each spare building material available to build.
+  const offer=Math.floor(made/5)
   const sent=Math.max(0,Math.min(offer,c.stock[k]-reserve))
   c.stock[k]-=sent
   return sent
