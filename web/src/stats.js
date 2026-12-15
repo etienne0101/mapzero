@@ -15,6 +15,8 @@ function bar(have,need,label){
 function details(g,c,open,esc){
  const s=census(g,c),{elite}=s
  const l=c.balance
+ const materials=l?.materials?'<h3>Dernier jour</h3><table><thead><tr><th></th><th>Production</th><th>Échanges</th><th>Chantiers</th><th>Export</th><th>Solde</th></tr></thead><tbody>'+
+  l.materials.map(({made,trade,works,net},i)=>'<tr><th>'+keys[i]+'</th>'+[made,trade,-works,-l.externalGoods[i],net].map(n=>'<td>'+(n>0?'+':'')+n+'</td>').join('')+'</tr>').join('')+'</tbody></table>':''
  const food='<h3>Vivres · '+(c.food??0)+' portions en réserve</h3>'+(l?
   bar(l.consumed,l.need,'Repas servis')+
   '<div class="split"><ul><li>Récolte <b>+'+l.harvest+'</b></li><li>Importations <b>+'+l.imported+'</b></li><li>Vers les camps <b>−'+l.exported+'</b></li><li>Hors territoire <b>−'+(l.outside??0)+'</b></li></ul>'+
@@ -41,7 +43,7 @@ function details(g,c,open,esc){
    (elite.demand>elite.supply?'<p class="warn">'+plural(elite.demand-elite.supply,'famille')+' de notables cherche'+(elite.demand-elite.supply>1?'nt':'')+' une demeure. Un manoir ou un château les attire.</p>':
     '<p class="ok">Notables logés : leurs quartiers s’animent de promeneurs.</p>')
  }
- return '<details '+(open?'open':'')+'><summary><b>'+esc(c.name)+'</b><span>'+c.pop+' hab. · '+s.housing+' places · '+s.demand+' emplois</span></summary>'+food+
+ return '<details '+(open?'open':'')+'><summary><b>'+esc(c.name)+'</b><span>'+c.pop+' hab. · '+s.housing+' places · '+s.demand+' emplois</span></summary>'+materials+food+
   '<h3>Logement · offre et demande</h3>'+bar(s.housing,s.demand,'Logement')+
   '<div class="split"><ul><li class="head"><span>Demande · emplois</span><b>'+s.demand+'</b></li>'+jobs+'</ul>'+
   '<ul><li class="head"><span>Offre · places</span><b>'+s.housing+'</b></li>'+homes+'</ul></div>'+verdict+noble+'</details>'

@@ -10,7 +10,7 @@ export const profiles={
  boulevard:['Boulevard','Mail fleuri'],
  cycleway:['Piste cyclable','Grande route cyclable']
 }
-const districts=['Les Jardins','Quartier latin','La Marine','Les Halles','Les Ateliers','Les Prés','Les Beaux Quartiers','Le Parvis','Le Faubourg']
+export const districts=['Les Jardins','Quartier latin','La Marine','Les Halles','Les Ateliers','Les Prés','Les Beaux Quartiers','Le Parvis','Le Faubourg']
 const events=['Marché des producteurs','Fête du port','Journée des étudiants','Salon des artisans','Soirée des lanternes','Grande foire','Promenade du dimanche']
 const clamp=x=>Math.max(0,Math.min(100,Math.round(x)))
 const kind=id=>id==='college'||id==='school'||id==='library'?1:id==='port'||id==='quay'?2:
@@ -36,7 +36,7 @@ export function urbanPlan(c,grid,day=1){
   const z=c.zones?.[cell.zone]
   if(z&&z.done<z.days)continue
   const street=isStreet(id),plaza=street&&square(grid,cells,i),type=kind(id)
-  const green=id==='garden'||id==='flowerDeck'||id==='avenue'||cell.profile===1&&id==='cycleway'
+  const green=id==='garden'||id==='flowerDeck'||id==='avenue'||cell.profile===1&&id==='cycleway'||cell.profile===2&&id==='boulevard'
   const attraction=plaza?14:type===7?16:type===1?9:type===2?8:shops[id]?.terrace?7:0
   if(plaza||id==='market'||id==='port'||id==='college'||type===7||type===0||type===4||type===5)
    anchors.push({i,type,plaza,id})
@@ -47,7 +47,10 @@ export function urbanPlan(c,grid,day=1){
    const q=grid.lots[j]
    if(!q||j<0)continue
    const p=lot(j),weight=i===j?1:l.neighbors.includes(j)?.76:.36
-   if(!street||type===2||green||plaza)p.votes[plaza?7:green?0:type]+=weight*(type===8&&!green&&!plaza?.36:1)
+   // A row of street trees is weaker than the buildings it serves.
+   if(plaza)p.votes[7]+=weight*.45
+   else if(street&&green)p.votes[0]+=weight*.16
+   else if(!street||type===2)p.votes[type]+=weight*(type===8?.5:1)
    p.green+=weight*(green?9:cell.profile?3:0)
    p.leisure+=weight*attraction
    p.trade+=weight*(shops[id]?12:residences(cell)?4:id==='port'?8:0)
@@ -80,7 +83,9 @@ export function urbanPlan(c,grid,day=1){
   p.visit=clamp(12+leisure+green*.72+p.water+access*.6+trade*.48-noise*.5)
   p.score=clamp((p.home+p.shop+p.visit)/3)
   const max=Math.max(...p.votes)
-  p.name=districts[max?p.votes.indexOf(max):8]
+  p.type=max?p.votes.indexOf(max):8
+  p.name=districts[p.type]
+  p.strength=max
   delete p.votes
  }
  return {areas,host,event:host?eventName:null}
@@ -212,12 +217,22 @@ export function streetscape(i,grid,cells,urban,put,grade,tree,lamp){
    }
   }
  }
+ // District colours repeat along the street on banners and flower boxes.
+ const hue=[0x77a353,0x764e97,0x276e92,0xbc502f,0x98502c,0x8d972f,0x994971,0xba843c,0x47816d][area?.type??8]
+ if(area?.strength>=1&&!full&&clear(1)&&profile===0&&i%3===0&&id!=='path'&&id!=='boulevard'){
+  const b=id==='pedestrian'?.316:.423
+  at(.27,b,-.045,.024,.585,.024,0x374138)
+  at(.18,b,.489,.235,.02,.023,0x374138)
+  at(.162,b,.246,.153,.243,.017,hue)
+  at(.162,b,.273,.157,.02,.022,0xffe9b2)
+  at(.162,b,.368,.056,.057,.021,0xffe9b2)
+ }
  const decorated=area?.score>51||profile===1
  if(decorated&&!full&&id!=='cycleway'&&clear(-1)){
   const b=id==='pedestrian'||id==='path'?-.32:-.422
   at(-.32,b,-.018,.206,.096,.096,0xb88359)
   at(-.32,b,.054,.234,.099,.125,0x577443,5)
-  for(const n of [-1,0,1])at(-.32+n*.059,b,.126,.065,.053,.061,n?0xee745b:0xffdfa2,5)
+  for(const n of [-1,0,1])at(-.32+n*.059,b,.126,.065,.053,.061,n?hue:0xffdfa2,5)
   if(i%3===1)lamp(.32,b)
  }
  if((id==='roman'||id==='pedestrian')&&profile===1&&!full&&clear(1)){

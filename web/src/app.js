@@ -83,12 +83,12 @@ function toolbar(c){
  const ordinary=isStreet(selected)&&!isLine(selected)&&!crossing
  const arches=(tab==='buildings'||tab==='shops')&&g.catalog[selected]&&!['port','quarry','gold'].includes(selected)
  const porch=arches?btn('porch','Porche','mode','aria-pressed="'+porchMode+'"'):''
- const design=profiles[selected]&&(!elevated||selected==='pedestrian'&&streetStyles.pedestrian===2)?'<select class="street-style" aria-label="Profil de rue">'+profiles[selected].map((name,k)=>'<option value="'+k+'" '+(k===(streetStyles[selected]??0)?'selected':'')+'>'+name+'</option>').join('')+'</select>':terrace(selected)?finishes[selected].map((label,k)=>btn('finish:'+k,label,'mode','aria-pressed="'+(finish[selected]===k)+'"')).join(''):arches&&!porchMode?btn('follow','Suivre la rue','mode','aria-pressed="'+followStreet+'"'):''
+ const design=profiles[selected]&&selected!=='cycleway'&&!(selected==='boulevard'&&streetStyles.boulevard===2)&&(!elevated||selected==='pedestrian'&&streetStyles.pedestrian===2)?'<select class="street-style" aria-label="Profil de rue">'+profiles[selected].map((name,k)=>'<option value="'+k+'" '+(k===(streetStyles[selected]??0)?'selected':'')+'>'+name+'</option>').join('')+'</select>':terrace(selected)?finishes[selected].map((label,k)=>btn('finish:'+k,label,'mode','aria-pressed="'+(finish[selected]===k)+'"')).join(''):arches&&!porchMode?btn('follow','Suivre la rue','mode','aria-pressed="'+followStreet+'"'):''
  const bridgeMode=isStreet(selected)&&!crossing?btn('elevated','Pont','mode','aria-pressed="'+elevated+'"'):''
  const hint=selected==='pasture'?'Clic pour ajouter une parcelle · Glisser pour délimiter un pré · Clic droit pour retirer':bridgeMode&&elevated&&selected==='pedestrian'&&streetStyles.pedestrian===2?'Passerelle couverte · Deux appuis':bridgeMode&&elevated?'Deux appuis · Pente maxi '+g.rules.bridgeGrade+' % · Pierre puis bois':terrace(selected)?'Glisser pour regrouper':arches&&followStreet&&!porchMode?'Glisser le long du trottoir':arches&&porchMode?'Clic pour percer · Glisser pour traverser ou prolonger · Clic droit pour refermer':!snap&&g.catalog[selected]&&!isStreet(selected)&&!isLine(selected)&&!isZone(selected)&&!['gold','port','quarry'].includes(selected)?'Glisser pour tracer · Clic pour surélever · Maj pour déplacer la vue':selected==='cycleway'?'Deux clics · Diagonales et trajets rapides à vélo':crossing?(selected==='bridge'?bridgeTypes[bridgeKind].name+' · Clique sur deux rives, dans n’importe quelle direction · '+g.rules.span+' m au plus':'Quai · Deux clics près de l’eau, même sur la mer'):selected==='port'?'Port · Clique à côté pour étendre, dessus pour surélever':selected==='quarry'?'Carrière · Clique sur une case libre pour extraire de la pierre':isLine(selected)||ordinary&&(linear||!snap||selected==='cycleway'||selected==='pedestrian'&&streetStyles.pedestrian===3)?'A puis B · Maj au dernier clic pour continuer':isZone(selected)?'Deux coins opposés · Clic droit pour annuler':selected==='remove'?'Cliquer ou glisser pour effacer':tab==='shops'?'Gauche · Agrandir   /   Maison pour un logement   /   Droit · Retirer':ordinary?'Glisser pour tracer · Clic droit pour effacer':'Gauche · Bâtir ou surélever   /   Droit · Creuser ou retirer'
  const toggle=btn('snap',icon('grid',15)+(snap?'Grille ✓':'Libre'),'mode','aria-pressed="'+snap+'" title="Grille ou tracé libre"')
  const mode=ordinary&&snap&&selected!=='cycleway'?btn('mode',icon(linear?'free':'route',15)+(linear?'Tracé libre':'Point à point'),'mode','title="Changer de tracé · X"'):''
- const shape=ordinary&&!elevated&&!(selected==='pedestrian'&&streetStyles.pedestrian===3)?'<select class="route-shape" aria-label="Forme du tracé">'+[['','Standard'],['left','Courbe gauche'],['right','Courbe droite'],['parallel','Parallèle'],['round','Rond-point'],...(selected==='path'?[['trail','Aménager le chemin']]:[])].map(([key,name])=>'<option value="'+key+'" '+(routeMode===key?'selected':'')+'>'+name+'</option>').join('')+'</select>':''
+ const shape=selected==='path'&&!elevated&&c.footprints?.length?btn('trail','Aménager le chemin','mode','aria-pressed="'+!!routeMode+'"'):''
  const action=toolButton('nav','Explorer · Échap','nav',folded?'chosen':'')+toolButton('undo','Annuler · ⌘ Z')+toolButton('redo','Rétablir · ⌘ Y')
  let items=''
  if(isZone(tab)){
@@ -114,11 +114,11 @@ function toolbar(c){
    for(const [k,t] of Object.entries(bridgeTypes))items+=btn('span:'+k,'<strong>'+esc(t.name)+'</strong><small>'+(why?'◇ '+esc(why):'≤ '+g.rules.span+' m · '+price({cost:t.cost}))+'</small>',selected==='bridge'&&bridgeKind===k?'gold':'',why?'disabled':'')
    continue
   }
-  if(id==='cycleway')items+=btn('greenway','<i class="pave greenway"></i><strong>Grande route cyclable</strong><small>Trottoirs et arbres · '+costMarkup(b)+'</small>',selected===id&&streetStyles[id]===1?'gold':'',why?'disabled':'')
-  items+=btn('choose:'+id,sample+'<strong>'+esc(b.name)+'</strong>'+'<small>'+(why?'◇ '+esc(why):(width?width+' · ':'')+costMarkup(b))+'</small>',id===selected&&!(id==='cycleway'&&streetStyles[id]===1)?'gold':'',why?'disabled':id==='quarry'?'title="Carrière · R"':'')
+  if(id==='boulevard'&&g.catalog.cycleway.enabled)items+=btn('greenway','<i class="pave greenway"></i><strong>Boulevard cyclable</strong><small>2 cases · '+costMarkup(b)+'</small>',selected===id&&streetStyles[id]===2?'gold':'',why||reason(g,c,'cycleway')?'disabled':'')
+  items+=btn('choose:'+id,sample+'<strong>'+esc(b.name)+'</strong>'+'<small>'+(why?'◇ '+esc(why):(width?width+' · ':'')+costMarkup(b))+'</small>',id===selected&&!(id==='boulevard'&&streetStyles[id]===2)?'gold':'',why?'disabled':id==='quarry'?'title="Carrière · R"':'')
  }
  const palette=folded?'':'<div class="palette">'+toolButton('prev','Outils précédents')+'<div class="items">'+items+'</div>'+toolButton('more','Outils suivants')+'</div>'
- return palette+'<div class="belt"><div class="edit">'+action+'</div><div class="switch">'+category+'</div>'+toolButton('choose:remove','Gomme · G','remove',selected==='remove'?'chosen':'')+'</div>'+(folded?'':'<div class="hint">'+toggle+bridgeMode+(bridgeMode&&elevated||routeMode?'':mode)+porch+design+shape+(shape&&routeMode?(routeMode==='round'?'Centre puis rayon':routeMode==='trail'?'Clique sur un sentier':'Départ puis arrivée'):hint)+'</div>')+'<small class="credit">© MapTiler · © OpenStreetMap contributors</small>'
+ return palette+'<div class="belt"><div class="edit">'+action+'</div><div class="switch">'+category+'</div>'+toolButton('choose:remove','Gomme · G','remove',selected==='remove'?'chosen':'')+'</div>'+(folded?'':'<div class="hint">'+toggle+bridgeMode+(bridgeMode&&elevated||routeMode?'':mode)+porch+design+shape+(shape&&routeMode?'Clique sur un sentier':hint)+'</div>')+'<small class="credit">© MapTiler · © OpenStreetMap contributors</small>'
 }
 let world,current=null,model,proposal,busy=false,request=0,zoom=1,selected='home',notice
 // Every pair of camps within reach gets a natural way, surveyed in the
@@ -242,7 +242,19 @@ function totals(){
  camps.forEach(c=>production(g,c).forEach((v,j)=>income[j]+=v))
  const compact=n=>n>=10000?num(Math.round(n/100)/10)+'k':n
  $('#stock').title=current?'Réserves de '+current.name:'Total des réserves'
- $('#stock').innerHTML=stock.map((v,j)=>'<div title="'+labels[j]+' · '+v+' · +'+income[j]+' par jour"><em>'+resource(j)+'</em><span>'+labels[j]+'</span><b>'+compact(v)+'</b><small>+'+income[j]+'</small></div>').join('')
+ const signed=n=>n>0?'+'+compact(n):compact(n)
+ $('#stock').innerHTML=stock.map((v,j)=>{
+  const records=camps.map(c=>c.balance?.materials?.[j])
+  const known=records.length&&records.every(Boolean)
+  const change=known?records.reduce((n,r)=>n+r.net,0):income[j]
+  let detail=labels[j]+' · '+v+' · Production brute '+signed(income[j])+' / j'
+  if(known){
+   const sum=key=>records.reduce((n,r)=>n+r[key],0)
+   const exports=camps.reduce((n,c)=>n+c.balance.externalGoods[j],0)
+   detail+=' · Dernier jour '+signed(change)+' (Production '+signed(sum('made'))+' · Échanges '+signed(sum('trade'))+' · Chantiers '+signed(-sum('works'))+' · Export '+signed(-exports)+')'
+  }
+  return '<div title="'+detail+'"><em>'+resource(j)+'</em><span>'+labels[j]+'</span><b>'+compact(v)+'</b><small>'+signed(change)+'</small></div>'
+ }).join('')
  if(current){
   const b=current.balance
   const detail=b?'Récolte '+b.harvest+' · Consommation '+b.consumed+' / '+b.need+' · Import '+b.imported+' · Export '+(b.exported+(b.outside??0)):'Le bilan sera disponible au prochain jour'
@@ -383,6 +395,15 @@ async function enter(c){
   return result
  },false,()=>({id:selected,profile:streetStyles[selected]??0,routeMode,finish:finish[selected],follow:followStreet&&['buildings','shops'].includes(tab),elevated:elevated&&isStreet(selected)&&!['bridge','quay'].includes(selected),porch:porchMode&&!folded&&!!g.catalog[selected]&&['buildings','shops'].includes(tab)&&!['port','gold','quarry'].includes(selected),kind:selected==='bridge'?bridgeKind:variant,free:!snap,linear:linear||selected==='pedestrian'&&streetStyles.pedestrian===3||!!routeMode||!snap||selected==='cycleway',unit:g.catalog[selected]?.cost,price,quote:plan=>quoteLine(g,c,selected,plan)}),{
   game:g,save,
+  suggest(id){
+   if(id==='nav')return navigate()
+   if(id==='remove'){folded=false;selected=id;model.refresh();render();return}
+   selected=id;tab=isShop(id)?'shops':inTab(id,'ways')?'ways':'buildings'
+   folded=elevated=porchMode=followStreet=linear=false;snap=true;routeMode=''
+   if(id!=='remove')lastTool[tab]=id
+   model.refresh();render()
+   dock.querySelector('.items .gold')?.scrollIntoView({block:'nearest',inline:'nearest'})
+  },
   begin(){historyLog.begin();dragging=true},
   end(){historyLog.end();dragging=false;save();render()}
  })
@@ -398,9 +419,10 @@ document.addEventListener('click',async e=>{
  case 'campPanel':panel=!panel;render();break
  case 'finish':finish[selected]=+id;model.refresh();render();break
  case 'follow':followStreet=!followStreet;model.refresh();render();break
- case 'elevated':elevated=!elevated;model.refresh();render();break
+ case 'elevated':routeMode='';elevated=!elevated;model.refresh();render();break
  case 'porch':porchMode=!porchMode;model.refresh();render();break
  case 'snap':snap=!snap;model.refresh();render();break
+ case 'trail':routeMode=routeMode?'':'trail';model.refresh();render();break
  case 'mode':linear=!linear;model.refresh();render();break
  case 'undo':case 'redo':undo(kind==='redo');break
  case 'nav':navigate();break
@@ -491,11 +513,11 @@ document.addEventListener('click',async e=>{
  case 'span':bridgeKind=id;selected=lastTool[tab]='bridge';folded=false;render();model.refresh();break
  case 'greenway':
   routeMode=''
-  streetStyles.cycleway=1;selected=lastTool.ways='cycleway';elevated=false;folded=false
+  streetStyles.boulevard=2;selected=lastTool.ways='boulevard';elevated=false;folded=false
   render();model.refresh();break
  case 'choose':
   routeMode=''
-  if(id==='cycleway')streetStyles[id]=0
+  if(id==='boulevard'&&streetStyles[id]===2)streetStyles[id]=0
   porchMode=false;folded=false;selected=id
   if(id!=='remove')lastTool[tab]=id
   render();model.refresh()
@@ -541,7 +563,6 @@ function input(name,v,min=0,max=9999,step=1){
 }
 function check(name,v){return '<input name="'+name+'" type="checkbox" '+(v?'checked':'')+'>'}
 dock.addEventListener('change',e=>{
- if(e.target.matches('.route-shape')){routeMode=e.target.value;model.refresh();render();return}
  if(!e.target.matches('.street-style'))return
  streetStyles[selected]=+e.target.value
  if(selected==='pedestrian'&&streetStyles.pedestrian===3)routeMode=''

@@ -240,6 +240,11 @@ Pour publier une mise à jour depuis le dossier web avec le CLI Cloudflare conne
 
 Dans **Accès**, choisir un quartier pour le cadrer ou l’événement du jour pour trouver ses étals. Le programme suit une semaine et dépend des lieux présents. Les cartes Habitat, Commerces, Tourisme et Centralité affichent une estimation locale sur 100. Survoler une rue pour consulter ses passages et son heure de pointe. L’horloge anime une journée, le bouton Jour suivant fait avancer les stocks, les fêtes et l’usure des sentiers.
 
-Dans **Voirie**, choisir un profil puis cliquer sur un tronçon existant pour le modifier. Les courbes et les voies parallèles se dessinent entre deux points. Pour un rond-point, indiquer le centre puis le rayon. La forme suit les parcelles disponibles. Pour une passerelle couverte, choisir Rue piétonne, Galerie couverte, puis Pont. Les escaliers épousent les pentes sèches admissibles. Pour transformer un sentier, sélectionner le chemin de terre puis Aménager le chemin.
+Dans **Voirie**, choisir un profil puis cliquer sur un tronçon existant pour le modifier. La piste cyclable occupe une case et le boulevard cyclable deux cases, de part et d’autre du tracé. Pour une passerelle couverte, choisir Rue piétonne, Galerie couverte, puis Pont. Les escaliers épousent les pentes sèches admissibles. Pour transformer un sentier, sélectionner le chemin de terre puis Aménager le chemin.
 
 Les arrivées extérieures utilisent le port. Les escales apportent quelques matériaux manquants, des vivres et jusqu’à huit touristes selon les attractions. Les arrivées maritimes des camps du joueur sont prioritaires. Les destinations terrestres correspondent à des camps réellement fondés.
+
+
+Le panneau **Vie des quartiers** propose jusqu’à trois actions compatibles avec les réserves et les emplacements disponibles. Un clic sélectionne l’outil et éclaire les parcelles possibles. La construction ou la suppression demande un clic sur la carte. Échap annule la sélection.
+
+Les stocks affichent la variation nette du dernier changement de jour. Survoler une ressource pour distinguer production, échanges, chantiers et exports. Avant le premier bilan, seule la production brute est affichée. Les ventes hors territoire de bois et de pierre sont limitées au cinquième de la production supplémentaire disponible, arrondi vers le bas.

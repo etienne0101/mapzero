@@ -8,7 +8,7 @@ import {portOf,approach} from './ports.js'
 import {shops,residences,isResidence,usableFloors} from './commerce.js'
 import {benchAt} from './squares.js'
 import {terrace} from './roadside.js'
-import {isStreet,streetDoor} from './streets.js'
+import {bikeRoad,isStreet,streetDoor} from './streets.js'
 import {S} from './land.js'
 import {planEdge,appendEdge,hasEdge} from './lines.js'
 import {instalment} from './zones.js'
@@ -172,10 +172,10 @@ export function streetGraph(grid,cells){
  const paths=new Map(),trees=new Map(),dense=new Map(),lots=[...roads]
  lots.forEach((i,k)=>dense.set(i,k))
  const near=lots.map(i=>links.get(i).map(j=>dense.get(j)))
- const weighted=lots.some(i=>cells[i].over||cells[i].id==='cycleway'||cells[i].oblique?.length)
+ const weighted=lots.some(i=>cells[i].over||bikeRoad(cells[i])||cells[i].oblique?.length)
  const weights=weighted&&lots.map((a,k)=>near[k].map(n=>{
   const b=lots[n],p=grid.lots[a],q=grid.lots[b]
-  const cost=i=>cells[i].id==='cycleway'?1/2.35:1
+  const cost=i=>bikeRoad(cells[i])?1/2.35:1
   return Math.hypot(p.x-q.x,p.z-q.z)*(cost(a)+cost(b))/2
  }))
  function tree(a){
@@ -319,11 +319,11 @@ export function trafficPlan(c,grid,game,gates=[],urban=urbanPlan(c,grid,game.day
   else if(to.i!==to.j)points.push(threshold(to))
   if(points.length<2)return
   const elevated=points.some(p=>p.upper)
-  const hasTrack=points.some(p=>p.upper==='cycleway'||c.cells[p.i]?.id==='cycleway')
+  const hasTrack=points.some(p=>p.upper==='cycleway'||bikeRoad(c.cells[p.i]))
   const walking=hasTrack&&!cargo&&person<500000&&person%4>=2
   const bike=hasTrack&&!walking
   const offset=from.gate?from.outside.length:Number(from.i!==from.j)
-  const track=k=>Number(elevated?(points[k]?.upper??c.cells[points[k]?.i]?.id)==='cycleway':c.cells[path[k-offset]]?.id==='cycleway')
+  const track=k=>Number(elevated?points[k]?.upper==='cycleway'||bikeRoad(c.cells[points[k]?.i]):bikeRoad(c.cells[path[k-offset]]))
   const sidewalk=walking
   if(walking)points=sidewalkPoints(points,track)
   const lengths=[0]
@@ -362,9 +362,9 @@ export function trafficPlan(c,grid,game,gates=[],urban=urbanPlan(c,grid,game.day
   }
   if(!path||path.length<2)return false
   trails.get(key).count++
-  const sidewalk=path.some(i=>c.cells[i]?.id==='cycleway')
+  const sidewalk=path.some(i=>bikeRoad(c.cells[i]))
   const raw=path.map(i=>grid.lots[i]).map(l=>({x:l.x,z:l.z}))
-  const points=sidewalk?sidewalkPoints(raw,k=>c.cells[path[k]]?.id==='cycleway'):smooth(raw)
+  const points=sidewalk?sidewalkPoints(raw,k=>bikeRoad(c.cells[path[k]])):smooth(raw)
   const lengths=[0]
   for(let k=1;k<points.length;k++)lengths.push(lengths[k-1]+Math.hypot(points[k].x-points[k-1].x,points[k].z-points[k-1].z))
   const length=lengths.at(-1)
@@ -730,7 +730,7 @@ export function trafficPlan(c,grid,game,gates=[],urban=urbanPlan(c,grid,game.day
  }
  // Leisure rides keep a quiet path in use between commutes. Limit
  // their number by population and the size of each connected track.
- const tracks=new Set([...roads].filter(i=>c.cells[i].id==='cycleway'))
+ const tracks=new Set([...roads].filter(i=>bikeRoad(c.cells[i])))
  const busy=new Set()
  for(const t of trips)if(t.vehicle)for(const i of t.path)if(tracks.has(i))busy.add(i)
  let riders=Math.min(32,Math.ceil(c.pop/5))

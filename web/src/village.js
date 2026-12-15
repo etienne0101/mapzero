@@ -1,3 +1,4 @@
+import {neighbourhoodGuide} from './advice.js'
 import {profiles,urbanPlan,streetscape,fair} from './urban.js'
 import {shoreRock,granite} from './coast.js'
 import {overpass,drawOverpass} from './overpass.js'
@@ -697,6 +698,12 @@ export function village(root,camp,onBuild,preview=false,tool=()=>({}),play){
   if(shell.length)walls=pickSectors(shell,pickMaterial,'wall')
   real.flush(buildings)
  }
+ const advice=play?.suggest&&!preview?neighbourhoodGuide(root,play.game,camp,grid,camera,sample,play.suggest,l=>{
+  cancelAnimationFrame(orbitFrame)
+  controls.target.set(l.x,height[l.i],l.z)
+  camera.position.copy(controls.target).add(new T.Vector3(.43,1.65,.65).setLength(140))
+  camera.zoom=.93;camera.updateProjectionMatrix();controls.update();draw()
+ }):null
  let harbourMain,capacityLevel,lastStyle
  function redraw(change){
   const dirty=grid.reshape(camp.corners)
@@ -718,6 +725,7 @@ export function village(root,camp,onBuild,preview=false,tool=()=>({}),play){
   }
   if(change==='post'||change==='port'||change==='remove'||change==='day'&&(camp.balance?.arrival||camp.balance?.river||activity?.gates().some(g=>g.water)))activity?.connections()
   urban=urbanPlan(camp,grid,play?.game.day)
+  advice?.update(urban)
   activity?.population()
   active=-1;recycle(festival)
   fair(urban,grid,cells,put,sample,play?.game.day??1)
@@ -828,6 +836,7 @@ export function village(root,camp,onBuild,preview=false,tool=()=>({}),play){
    })
    sun.castShadow=!far
    if(!far)lightWindow()
+   advice?.layout()
    if(activity)activity.show(true,light)
    else renderer.render(scene,camera)
   })
@@ -1047,10 +1056,14 @@ export function village(root,camp,onBuild,preview=false,tool=()=>({}),play){
   target=ghost
   if(routed(id)){
    plan=t.elevated?overpass(camp,grid,origin,end,id,play.game.rules.span,sample,play.game.rules):id==='wall'?freeWall(grid,cells,origin,end):waterfront(id)?crossing(camp,grid,origin,end,id,play.game.rules.span,excluded??=neighbours(camp,play.game.camps).blocked,t.kind):isLine(id)?traceLine(grid,cells,origin,end,id):composeStreet(grid,cells,origin,end,id,t.routeMode,t.free,id==='pedestrian'&&t.profile===3)
+   if(plan.deck&&id==='boulevard'&&t.profile===2){
+    plan.deck.id='cycleway'
+    for(const cell of Object.values(plan.patch))if(cell.added&&cell.id==='roman')cell.id='cycleway'
+   }
    if(plan.deck&&id==='pedestrian'&&t.profile===2)plan.deck.covered=true
    if(id==='quay'&&plan.count)for(const {point} of Object.values(plan.patch))point.deck=sample(point.x,point.z)+.085
    if(t.profile&&plan.patch)for(const [j,cell] of Object.entries(plan.patch))
-    if(cell.id===id&&!cells[j])cell.profile=t.profile
+    if(cell.id===id&&(!cells[j]||id==='boulevard'&&t.profile===2))cell.profile=t.profile
    const quote=t.quote(plan)
    error=quote.error
    if(plan.deck){
@@ -1171,11 +1184,11 @@ export function village(root,camp,onBuild,preview=false,tool=()=>({}),play){
    if(trail.patch)paint.mark(trail.path)
    status.textContent=trail.error||'Aménager le chemin · '+trail.count+' cases · '+t.price(t.quote(trail))
   }
-  if(hit&&!origin&&profiles[id]&&cells[i]?.id===id&&!t.elevated&&(cells[i].profile??0)!==t.profile)status.textContent='Cliquer pour modifier cette rue'
+  if(hit&&!origin&&profiles[id]&&id!=='boulevard'&&cells[i]?.id===id&&!t.elevated&&(cells[i].profile??0)!==t.profile)status.textContent='Cliquer pour modifier cette rue'
   if(activity?.metric&&hit&&!origin&&id!=='remove')status.textContent=activity.info(i)
   if(id!=='nav'||!hit)draw()
  }
- function refresh(){if(sketch)cancelAnimationFrame(sketch.frame);sketch=null;origin=null;resetPlan();highlight(null)}
+ function refresh(){advice?.clear();if(sketch)cancelAnimationFrame(sketch.frame);sketch=null;origin=null;resetPlan();highlight(null)}
  function stroke(hit,first){
   if(erasing){
    if(!hit)return
@@ -1207,7 +1220,7 @@ export function village(root,camp,onBuild,preview=false,tool=()=>({}),play){
   }
   const end=pointAt(hit,id)
   if(!origin){
-   if(!tool().elevated&&!tool().routeMode&&profiles[id]&&cells[hit.i]?.id===id&&(cells[hit.i].profile??0)!==tool().profile){
+   if(!tool().elevated&&!tool().routeMode&&profiles[id]&&id!=='boulevard'&&cells[hit.i]?.id===id&&(cells[hit.i].profile??0)!==tool().profile){
     onBuild(hit.i,grid,hit.edge,{restyle:true});refresh();return
    }
    if(id==='quay'&&!snapQuay(camp,grid,end)){status.textContent='Rapproche le départ de la rive';return}
@@ -1229,6 +1242,18 @@ export function village(root,camp,onBuild,preview=false,tool=()=>({}),play){
  canvas.addEventListener('pointerdown',e=>{
   if(e.button===2)right=[e.clientX,e.clientY]
   if(e.button!==0)return
+  // A demolition suggestion targets one plot only. Never drag the
+  // eraser across nearby buildings when carrying out that suggestion.
+  if(advice?.removal!=null&&!e.shiftKey){
+   e.stopImmediatePropagation()
+   start=null
+   const i=advice.removal
+   if(pick(e)?.i===i){
+    onBuild(i,grid,null,null,true)
+    play.suggest('nav')
+   }
+   return
+  }
   controls.mouseButtons.LEFT=T.MOUSE.PAN
   start=[e.clientX,e.clientY]
   if((tool().id==='pasture'||tool().free||tool().follow||tool().porch||terrace(tool().id))&&buildingTool(tool())&&!e.shiftKey&&!e.altKey){
@@ -1412,7 +1437,7 @@ export function village(root,camp,onBuild,preview=false,tool=()=>({}),play){
   return (districtIndex+1)+' / '+grid.hubs.length
  },refresh,dispose(){
   root.classList.remove('travelling')
-  cancelAnimationFrame(orbitFrame);cancelAnimationFrame(frame);cancelAnimationFrame(panFrame);cancelAnimationFrame(hoverFrame);clearTimeout(settle);activity?.dispose()
+  cancelAnimationFrame(orbitFrame);cancelAnimationFrame(frame);cancelAnimationFrame(panFrame);cancelAnimationFrame(hoverFrame);clearTimeout(settle);advice?.dispose();activity?.dispose()
   window.removeEventListener('blur',clearKeys)
   window.removeEventListener('keydown',key)
   window.removeEventListener('keyup',key)

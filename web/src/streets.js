@@ -1,5 +1,6 @@
 import {N,dirs} from './land.js'
 export const roads=['path','pedestrian','roman','avenue','boulevard','cycleway']
+export const bikeRoad=cell=>cell?.id==='cycleway'||cell?.id==='boulevard'&&cell.profile===2
 export const isStreet=id=>roads.includes(id)||id==='quay'||id==='bridge'
 export const footprint=(i,id,vertical)=>id==='boulevard'?[i,i+(vertical?1:N)]:[i]
 export const widthLabel=id=>id==='bridge'?'Rive à rive':id==='quay'?'Sur berge':['½ case','½ case','1 case','1 case','2 cases','1 case'][roads.indexOf(id)]

@@ -191,3 +191,20 @@ test('seule la production excédentaire des ateliers quitte les stocks',()=>{
  assert.equal(c.balance.externalGoods[0],0)
  assert.ok(c.stock[0]>0)
 })
+
+test('les stocks de bois et pierre continuent à croître au-dessus des réserves, bilan net vérifiable',()=>{
+ const g=initial(),c=camp()
+ c.site={...site,region:'Plaine'}
+ c.stock.fill(500)
+ g.camps.push(c)
+ c.cells[at(0)]={id:'saw',h:1}
+ c.cells[at(1)]={id:'quarry',h:1}
+ for(let n=0;n<10;n++)advance(g)
+ assert.deepEqual(c.stock.slice(0,2),[600,590])
+ assert.deepEqual(c.balance.externalGoods.slice(0,2),[1,1])
+ const project=garden(c)
+ project.done=0;project.cost=[25,10,0,0,0]
+ advance(g)
+ assert.deepEqual(c.balance.materials[0],{made:11,trade:0,works:5,net:6})
+ assert.deepEqual(c.balance.materials[1],{made:10,trade:0,works:2,net:7})
+})

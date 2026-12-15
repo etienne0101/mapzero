@@ -483,4 +483,25 @@ dialog.stats p.ok{color:#9fd3a9;font-size:13px}
 .inside .movement .legend i.appeal{background:linear-gradient(90deg,#ce5231,#ffdb89,#29967b)}
 .pave.greenway{background:linear-gradient(90deg,#628142 12%,#e1dac5 12% 29%,#ba7266 29% 71%,#e1dac5 71% 88%,#628142 88%)}
 @media(max-width:520px){.inside .movement .atlas{max-width:76px}.inside .street-style{max-width:113px}.inside .movement>div:first-child{gap:2px}}
-.inside .route-shape{background:#fffdf5;border:1px solid #c9bc9e;border-radius:6px;color:var(--ink);font:inherit;padding:4px;max-width:140px}.inside #dock .hint:has(.route-shape){flex-wrap:wrap;justify-content:center}
+.neighbourhoods,.neighbourhoods>svg{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.neighbourhoods span{position:absolute;top:0;left:0;white-space:nowrap;color:#fff9e6;background:color-mix(in srgb,var(--tone) 72%,#182e28);box-shadow:0 2px 6px #18282040;border:1px solid #fff9e6af;padding:3px 11px;border-radius:20px;font:600 13px Georgia,serif;letter-spacing:.02em}
+.neighbourhoods span:after{content:"";position:absolute;top:100%;left:50%;height:11px;border-left:1px solid ivory}
+.inside .ideas{position:absolute;top:77px;left:var(--gutter);z-index:1;width:228px;padding:5px;border-radius:13px;background:#fffaf0f2;border:1px solid #fff7dc;box-shadow:0 4px 18px #24311a26;color:#233c34}
+.inside .ideas button{display:flex;align-items:center;gap:9px;padding:9px 7px;width:100%;border:0;color:inherit;background:none;text-align:left;box-shadow:none;border-radius:9px}
+.inside .ideas .ideas-title{font:600 15px Georgia,serif;padding:6px 8px;color:#27544a}
+.ideas-title b,.ideas button>svg:last-child{margin-left:auto;opacity:.66}
+.ideas i{background:color-mix(in srgb,var(--tone) 13%,#fffdf2);color:var(--tone);width:32px;height:32px;display:grid;place-items:center;border-radius:50%;flex-shrink:0}
+.ideas span{display:grid;gap:2px;line-height:1.2}
+.ideas small{font-size:10px;color:var(--tone);font-weight:700;letter-spacing:.07em;text-transform:uppercase}
+.ideas strong{font-size:13px}
+.ideas em{font:normal 11px/1.25 system-ui;color:#5a6359}
+.inside .ideas button:hover,.inside .ideas button[aria-pressed=true]{background:color-mix(in srgb,var(--tone,#297056) 11%,#fffef6)}
+.inside .ideas button[aria-pressed=true]{box-shadow:inset 3px 0 var(--tone)}
+@media(max-width:850px),(max-height:610px){
+ .inside .ideas{top:124px;width:177px;max-height:calc(100% - 260px);overflow:auto}
+ .ideas em,.ideas i,.ideas button>svg:last-child{display:none}
+ .inside .ideas button{padding:5px}
+ .inside .ideas .ideas-title{font-size:13px}
+ .ideas strong{font-size:11px}
+}
+@media(max-width:550px){.inside .ideas{width:143px}.inside .ideas-title svg{display:none}.ideas small{font-size:9px}}

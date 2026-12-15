@@ -52,11 +52,12 @@ export function production(g,c){
  return income.map((v,j)=>Math.round(v*g.rates[c.site.region][j]))
 }
 export function advance(g){
- const updated=new Set(),outputs=new Map()
+ const updated=new Set(),outputs=new Map(),opening=new Map()
  for(const c of g.camps){
   const income=production(g,c)
   outputs.set(c,income)
   const stock=c.stock??g.stock
+  opening.set(c,stock.slice())
   income.forEach((v,j)=>stock[j]+=v)
   c.books=(c.books??0)+Math.min(floors(c,'paper'),floors(c,'library'))
   c.pop+=Math.max(0,Math.min(2+Number(floors(c,'school')>0),capacity(g,c)-c.pop))
@@ -76,6 +77,10 @@ export function advance(g){
   const before=c.stock?.slice()
   if(work(c))updated.add(c)
   exportSurplus(g,c,outputs.get(c),before)
+  if(before)c.balance.materials=before.map((v,k)=>({
+   made:outputs.get(c)[k],trade:v-opening.get(c)[k]-outputs.get(c)[k],
+   works:v-c.stock[k]-c.balance.externalGoods[k],net:c.stock[k]-opening.get(c)[k]
+  }))
  }
  return updated
 }

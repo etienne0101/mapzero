@@ -78,3 +78,50 @@ test('les plantations s’arrêtent au carrefour et les marches évitent l’eau
  lots[end.i]=end
  assert.equal(composeStreet({...grid,lots},{},hub,end,'pedestrian','',false,true).count,2)
 })
+
+import {guidePlan} from '../src/advice.js'
+import {bikeRoad} from '../src/streets.js'
+import {traceLine} from '../src/lines.js'
+import {trafficPlan} from '../src/traffic.js'
+
+test('les conseils respectent les réserves et proposent des emplacements libres sans modifier le camp',()=>{
+ const c=camp(),g=initial()
+ c.cells[hub.i]={id:'home',h:1}
+ const before=JSON.stringify(c.cells)
+ const {ideas}=guidePlan(g,c,grid,urbanPlan(c,grid))
+ assert.equal(ideas.length,3)
+ assert.ok(ideas.some(p=>p.id==='saw'))
+ const lots=ideas.flatMap(p=>p.lots)
+ assert.equal(lots.length,new Set(lots).size)
+ assert.ok(lots.every(i=>grid.lots[i].open&&!c.cells[i]))
+ assert.equal(JSON.stringify(c.cells),before)
+ c.stock.fill(0)
+ assert.equal(guidePlan(g,c,grid,urbanPlan(c,grid)).ideas.length,0)
+})
+
+test('le bruit suggère le retrait ciblé d’un atelier redondant entre deux maisons',()=>{
+ const c=camp()
+ for(const x of [-1,1])c.cells[lot(x).i]={id:'home',h:1}
+ for(const x of [0,5])c.cells[lot(x).i]={id:'saw',h:1}
+ const advice=()=>guidePlan(initial(),c,grid,urbanPlan(c,grid)).ideas.find(p=>p.id==='remove')
+ assert.deepEqual(advice().lots,[hub.i])
+ delete c.cells[lot(5).i]
+ assert.equal(advice(),undefined)
+})
+
+test('le boulevard cyclable dessert deux rangées et donne accès aux vélos',()=>{
+ const g=initial(),c=camp()
+ g.camps.push(c)
+ const edge=hub.edges[0]
+ const end=grid.lots.flatMap(l=>l.corners).find(v=>v.col===edge.p.col+4&&v.row===edge.p.row)
+ const route=traceLine(grid,c.cells,edge.p,end,'boulevard')
+ assert.equal(route.count,4)
+ assert.equal(Object.keys(route.patch).length,8)
+ c.cells=route.patch
+ for(const cell of Object.values(c.cells)){
+  assert.ok(!bikeRoad(cell))
+  cell.profile=2
+  assert.ok(bikeRoad(cell))
+ }
+ assert.ok(trafficPlan(c,grid,g).trips.some(t=>t.vehicle==='bike'))
+})

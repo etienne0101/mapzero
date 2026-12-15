@@ -64,6 +64,7 @@ export function paving(camp,material,grid,desert=false,waterColor=0x458997,coast
    const bends=lot.corners.reduce((m,v,j)=>m+(junctions.has(v)?1<<j:0),0)
    pixels[k]=type||(!p&&lot.open&&bends?6:0)
    pixels[k+1]=p?.porch!=null?(p.porch?10:5):type?streetMask(grid,cells,i)+(square(grid,cells,i)?128:0):0
+   if(type===5&&p.profile===2)pixels[k+1]|=32
    pixels[k+2]=(p?.edges||0)+16*bends
    for(let a=0;a<4;a++){const j=lot.neighbors[a];linkPixels[k+a]=j!=null&&j>=0?kindOf(cells,j):0}
    if(p?.id==='bridge'&&type)pixels[k+1]=lot.neighbors.reduce((mask,n,j)=>mask|(kindOf(cells,n)&&cells[n].id!=='bridge'?1<<j:0),0)
@@ -284,6 +285,10 @@ export function paving(camp,material,grid,desert=false,waterColor=0x458997,coast
       if(lane<.157)col=vec3(.24,.334,.098);
       if(lane>.728)col=pavement(parcel,vec2(6.),vec3(.665,.522,.359),nearView);
       if(abs(lane-.16)<.028||abs(lane-.723)<.023)col=vec3(.775,.676,.475);
+      if(kind==5&&(dataLot.y&32)!=0&&lane>.18&&lane<.704){
+       col=mix(vec3(.55,.255,.17),vec3(.71,.37,.245),smoothstep(.185,.30,lane));
+       if(abs(lane-.635)<.012||abs(lane-.244)<.012)col=vec3(.97,.844,.644);
+      }
       // Only open the outer sidewalk at a real junction. Match the
       // incoming pavement at the seam and taper it into the carriageway.
       if(kind==5){

@@ -1,5 +1,6 @@
 // Small original line symbols, embedded so the HUD never waits on a font.
 const paths={
+ workshop:'M3 21V10l6 3V9l6 4V4h4l2 17H3Zm4-5v2m4-2v2m4-2v2',
  grid:'M3 3h18v18H3ZM9 3v18M15 3v18M3 9h18M3 15h18',
  back:'M2 12a10 10 0 1 0 20 0 10 10 0 1 0-20 0M2 12h20M12 2c-6 6-6 14 0 20 6-6 6-14 0-20M4 6q8 4 16 0M4 18q8-4 16 0',
  buildings:'M2 11l10-8 10 8M5 10v11h14V10M10 21v-8h4v8M16 6V3h3v6',
