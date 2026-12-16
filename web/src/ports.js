@@ -19,14 +19,14 @@ function channels(water){
 }
 // A port needs open water in front of it leading to navigable water. The
 // channel may lie a few cells out: a narrow arm or a shallow edge is fine.
-export function berth(c,lot){
+export function berth(c,lot,blocked){
  if(!lot?.open&&!lot?.bank)return
  const {water}=c.field,next=channels(water),r=lot.r
  for(const d of [...dirs,...dirs.map((d,k)=>d+dirs[(k+1)%4])]){
-  if(!water[r+d])continue
+  if(!water[r+d]||blocked?.has(r+d))continue
   for(let k=2;k<=5;k++){
    const j=r+k*d
-   if(!water[j])break
+   if(!water[j]||blocked?.has(j))break
    if(next[j]!=null&&next[j]>=0)return {shore:r+d,channel:j}
   }
  }
@@ -49,7 +49,7 @@ export function wingAt(c,grid,lot,main=portOf(c)){
  // Keep the fairway clear, even when building out over the water.
  const base=c.cells[main]
  if(water[lot.r]){
-  if(lot.r===base.shore||lot.r===base.channel||!dirs.some(d=>!water[lot.r+d]))return null
+  if(lot.r===base.shore||lot.r===base.channel)return null
   return {wing:main,shore:lot.r}
  }
  for(let r=1;r<=3;r++)for(let x=-r;x<=r;x++)for(let y=-r;y<=r;y++){

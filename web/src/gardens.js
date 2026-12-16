@@ -1,3 +1,4 @@
+import {drawTree,species} from './biomes.js'
 import * as T from 'three'
 import {tier} from './zones.js'
 
@@ -7,13 +8,35 @@ const blend=t=>{const f=clamp(t);return f*f*(3-2*f)}
 const sq=x=>x*x
 const tau=Math.PI*2
 
+const stone={
+ granite:[0x777978,0xa9a399,0x686b71,0xb9aea4],
+ chalk:[0xe7d8bb,0xffedce,0xcaba9e,0xd9c8af],
+ sand:[0xbd7448,0xd79050,0x914e33,0xe3ac68],
+ basalt:[0x514e49,0x76726a,0x444343,0x837e75],
+ earth:[0x80786b,0xa39a85,0x767563,0x989683,0xb6ac92,0x656857]
+}
+export function wildDesign(zone,scape,code){
+ const seed=zone.lots[0]+zone.width*97+zone.depth*211+scape.seed
+ const id=scape.id,med=id==='mediterranean'
+ const dry=['desert','americanDesert','coldDesert','semiarid','steppe'].includes(id)
+ const north=['boreal','tundra','montane','alpine'].includes(id)
+ const breton=/^FR-(22|29|35|56)$/.test(code)
+ const palette=med?stone.chalk:dry?stone.sand:north||breton?stone.granite:id==='island'?stone.basalt:stone.earth
+ const t=rand(seed),pondChance=dry?.03:med?.13:.25
+ const mode=t<pondChance&&zone.lots.length>=6?'pond':t<(zone.lots.length<6?.32:.48)?'rock':t<.76?'grove':'meadow'
+ const pool=Object.keys(scape.biome.trees).filter(k=>species[k].h[1]>=.85)
+ const trees=med?['stonePine','holmOak','stonePine','cypress']:breton?['pine','oak','birch']:pool.length?pool:Object.keys(scape.biome.trees)
+ return {mode,palette,trees,seed,low:med||dry,soil:dry?0xd8ae71:med?0xb7a16b:north?0x8a986b:0xa9b471,
+  shade:dry?0x99804c:med?0x777f3d:north?0x475f4d:0x587c48}
+}
+
 // The entire garden shares a coordinate system. Its paths, waterline,
 // plant communities and relief therefore continue through parcel edges.
-export function landscapeField(zone){
+export function landscapeField(zone,design){
  const {width:w,depth:d,kind}=zone,rank=tier(w*d),span=Math.min(w,d)
  const phase=rand(zone.lots[0])*tau
  const wild=kind==='wild',formal=kind==='formal'
- const lake=wild&&rank>0&&span>=2
+ const lake=wild&&rank>0&&span>=2&&(!design||design.mode==='pond')
  function field(x,z){
   const u=x/w-.5,v=z/d-.5,r=Math.hypot(u*w,v*d)
   const edge=Math.min(x,w-x,z,d-z)
@@ -24,7 +47,9 @@ export function landscapeField(zone){
   const trail=Math.min(Math.abs(loop)*span,Math.max((u+.305)*w,Math.abs(v-.08*Math.sin(u*14))*d/Math.hypot(1,1.12*d/w*Math.cos(u*14))),
    Math.max((.305-v)*d,Math.abs(u+.07*Math.sin(v*15))*w/Math.hypot(1,1.05*w/d*Math.cos(v*15))))
   const lane=formal?Math.min(Math.abs(u*w),Math.abs(v*d),Math.abs(r-.302*span),Math.abs(edge-.2)):
-   wild?trail:Math.min(Math.abs(v+.036*Math.sin(u*8))*d,Math.abs(u)*w,Math.abs(edge-.19))
+   wild?(design?.mode==='rock'?Math.abs(edge-.16):
+    design?.mode==='grove'?Math.abs(u+.19*Math.sin(6*v+phase))*w:
+    design?.mode==='meadow'?Math.abs(v-u*.55+.09*Math.cos(8*u+phase))*d:trail):Math.min(Math.abs(v+.036*Math.sin(u*8))*d,Math.abs(u)*w,Math.abs(edge-.19))
   const path=span>1?1-blend((lane-.063)/.115):0
   const canopy=.5+.21*Math.sin(x*1.8+phase)+.22*Math.cos(z*2.6+x*.73)+.14*Math.sin(z*.81-x*2.6)
   const hill=wild?(.56*Math.exp(-sq((u+.265)*5.6)-sq((v+.24)*6))+.34*Math.exp(-sq((u-.32)*7)-sq((v-.21)*6.5)))*Math.min(2,span*.26)*blend(edge/.5)*blend(shore/.55):0
@@ -35,8 +60,10 @@ export function landscapeField(zone){
 
 export function garden(zone,grid,height,put,terrain){
  const {width:w,depth:d,kind,lots}=zone,span=Math.min(w,d),rank=tier(lots.length)
- const progress=zone.done/zone.days,field=landscapeField(zone)
  const wild=kind==='wild',formal=kind==='formal'
+ const design=wild&&terrain?.scape?wildDesign(zone,terrain.scape,terrain.code):null
+ const progress=zone.done/zone.days,field=landscapeField(zone,design)
+ const stones=design?.palette??stone.earth
  function at(x,z){
   const col=Math.min(w-1,Math.floor(x)),row=Math.min(d-1,Math.floor(z))
   const i=lots[row*w+col],l=grid.lots[i],a=x-col-.5,b=z-row-.5
@@ -54,8 +81,8 @@ export function garden(zone,grid,height,put,terrain){
   const color=new T.Color(),accent=new T.Color()
   for(let j=0;j<=nz;j++)for(let k=0;k<=nx;k++){
    const x=k/density,z=j/density,p=at(x,z),id=j*(nx+1)+k
-   color.set(wild?0xa9b471:formal?0x859f5c:0x976c47)
-   color.lerp(accent.set(wild?0x587c48:formal?0x527641:0x795938),clamp(p.canopy*.85))
+   color.set(wild?(design?.soil??0xa9b471):formal?0x859f5c:0x976c47)
+   color.lerp(accent.set(wild?(design?.shade??0x587c48):formal?0x527641:0x795938),clamp(p.canopy*.85))
    // Interpolate distances, not the final colour. Even a narrow path
    // gets a crisp contour without tessellating the entire garden.
    distances.push(Math.min(3,p.shore)+(1-p.stage)*4,Math.min(3,p.lane)+(1-p.stage)*2)
@@ -75,7 +102,31 @@ export function garden(zone,grid,height,put,terrain){
   terrain.add(geo)
  }
  const yaw=Math.atan2(center.z-at(w*.8,d*.5).z,at(w*.8,d*.5).x-center.x)
+ // A spatial hash keeps mature crowns apart even on a large reserve.
+ const crowns=new Map()
  function plant(p,s,fruit=false){
+  if(design){
+   const seed=rand(design.seed+p.i*37)
+   const id=design.trees[Math.floor(seed*design.trees.length)],sp=species[id]
+   const scale=Math.min(span<=2?1.55:2.13,(1.19+.42*rand(p.i+31))*sp.h[1])*(lots.length===1?.74:1)
+   const radius=scale*(sp.form==='umbrella'?.61:sp.form==='column'?.21:.42)
+   const u=Math.floor(p.x/3),v=Math.floor(p.z/3)
+   for(let a=u-1;a<=u+1;a++)for(let b=v-1;b<=v+1;b++){
+    const bin=crowns.get(a+b*512)
+    if(bin?.some(q=>Math.hypot(q.x-p.x,q.z-p.z)<(radius+q.radius)*.91))return
+   }
+   const key=u+v*512
+   if(!crowns.has(key))crowns.set(key,[])
+   crowns.get(key).push({x:p.x,z:p.z,radius})
+   const emit=terrain.tree??((...a)=>{if(a[10]!=='far')put(...a.slice(0,10))})
+   drawTree(emit,id,p.x,p.y,p.z,scale,seed)
+   if(sp.form==='round'||sp.form==='oval')for(let k=0;k<3;k++){
+    const a=seed*tau+k*2.094
+    emit(5,p.x+Math.cos(a)*scale*.26,p.y+scale*(.35+.09*k),p.z+Math.sin(a)*scale*.26,
+     .5*scale,.45*scale,.45*scale,sp.leaf[k%2],a,.12,'near')
+   }
+   return
+  }
   put(0,p.x,p.y-.035,p.z,.052*s,.52*s,.05*s,0x64432b)
   const evergreen=p.canopy>.73&&!fruit
   if(evergreen){
@@ -88,13 +139,27 @@ export function garden(zone,grid,height,put,terrain){
   }
  }
  function rock(p,s,seed){
-  put(5,p.x,p.y-.095*s,p.z,s,.56*s,s*.79,seed%2?0x978d75:0xb6ac95,seed)
-  put(5,p.x+.28*s,p.y-.034*s,p.z+.17*s,s*.65,.34*s,s*.6,0x857f6e,seed+.4)
+  put(5,p.x,p.y-.095*s,p.z,s,.56*s,s*.79,stones[seed%stones.length],seed)
+  put(5,p.x+.28*s,p.y-.034*s,p.z+.17*s,s*.65,.34*s,s*.6,stones[2],seed+.4)
  }
  // Pick crags from the same relief as the lake. Leave space for the
  // winding trail, then keep smaller shrubs off these outcrops.
  const crags=[]
- if(wild&&rank&&span>=3){
+ if(design?.mode==='rock'&&span>=2){
+  // A connected outcrop on two or three of the four central parcels.
+  const count=rand(design.seed+7)<.5?2:3,start=Math.floor(rand(design.seed+27)*4)
+  for(let k=0;k<count;k++){
+   const a=(start+k)%4
+   const p=at(Math.floor(w/2)+(a===0||a===3?-.43:.43),Math.floor(d/2)+(a<2?-.43:.43))
+   crags.push({...p,radius:.64})
+   if(p.stage<.55)continue
+   const h=(design.low?.39:.68)+.24*rand(p.i)
+   put(5,p.x,p.y-.16,p.z,1.24,h+.13,1.17,stones[k],yaw+.19*k)
+   put(5,p.x-.08,p.y+h*.45,p.z+.07,.88,h*.65,.81,stones[(k+1)%stones.length],yaw+.22*k)
+   put(5,p.x+.21,p.y+h*.88,p.z,.28,.21,.32,design.shade)
+  }
+ }
+ if(wild&&rank&&span>=3&&(!design||design.mode==='pond'||design.mode==='rock'&&span>=5)){
   const count=Math.min(12,Math.ceil(lots.length/42))
   for(let j=0;j<count;j++){
    let best,score=0
@@ -114,8 +179,8 @@ export function garden(zone,grid,height,put,terrain){
    for(let a=0;a<6;a++){
     const angle=yaw+a*2.4,scale=1-a*.112
     const dx=Math.cos(angle)*r*(a?.64:0),dz=Math.sin(angle)*r*(a?.58:0)
-    put(5,x+dx,y-r*.41,z+dz,1.58*r*scale,r*scale*(a?1.39:2.34),1.45*r*scale,
-     [0x80786b,0xa39a85,0x767563,0x989683,0xb6ac92,0x656857][a],angle,.28*Math.cos(a+1))
+    put(5,x+dx,y-r*.41,z+dz,1.58*r*scale,r*scale*(design?.low?(a?.74:1.04):a?1.39:2.34),1.45*r*scale,
+     stones[a%stones.length],angle,.28*Math.cos(a+1))
    }
   }
  }
@@ -131,16 +196,17 @@ export function garden(zone,grid,height,put,terrain){
    continue
   }
   if(wild){
-   if(lots.length===1)plant(p,.72)
+   if(lots.length===1){plant(p,.72);continue}
    for(let n=0;n<4;n++){
     const k=seed*13+n*5
     const t=at(i+.1+.8*rand(k),j+.1+.8*rand(k+1))
-    if(t.shore<-.055||t.path>.39||crags.some(c=>Math.hypot(c.x-t.x,c.z-t.z)<c.radius*.96))continue
+    if(t.stage<.4||t.shore<-.055||t.path>.39||crags.some(c=>Math.hypot(c.x-t.x,c.z-t.z)<c.radius*.96))continue
     if(t.shore<.22){
      if(rand(k+2)>.49)rock(t,.14+(.23+.094*rank)*rand(k+3),k)
      else for(let a=-1;a<=1;a++)put(0,t.x+.031*a,t.y,t.z,.025,.11+.085*rand(k+a),.02,0x8f9a43,yaw,.21*a)
-    }else if(n===0&&t.canopy>.32&&t.edge>.17)plant(t,.56+rand(k+3)*.69)
-    else if(n===1&&t.canopy>.57)put(5,t.x,t.y-.025,t.z,.37,.27,.32,0x678d43)
+    }else if(n===0&&t.canopy>(design?.mode==='grove'?.19:design?.mode==='meadow'?.69:.38)&&t.edge>.17)plant(t,.56+rand(k+3)*.69)
+    else if(n===1&&t.canopy>.57)put(5,t.x,t.y-.025,t.z,.37,.27,.32,design?.shade??0x678d43)
+    else if(design?.mode==='meadow'&&n===2&&rand(k+1)>.38)flowers(t,k)
     else if(n===2&&t.hill>.13&&rand(k+3)>.48)rock(t,.22+rand(k+4)*.38,k)
     else if(t.canopy<.52&&rand(k+4)>.39)flowers(t,k)
    }

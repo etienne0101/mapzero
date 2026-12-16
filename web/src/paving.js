@@ -1,3 +1,4 @@
+import {surfaceUniforms,surfaceGLSL} from './surface.js'
 import {shoreline} from './coast.js'
 import {square} from './squares.js'
 import {ornaments} from './ornaments.js'
@@ -5,9 +6,19 @@ import * as T from 'three'
 import {roads} from './streets.js'
 import {streetMask,hasEdge} from './lines.js'
 
-export function paving(camp,material,grid,desert=false,waterColor=0x458997,coast){
+// The outer quadrant has no boulevard cell of its own. Carry the
+// finish of each shared median endpoint into the adjacent terrain.
+export function cycleCorners(lot,cells){
+ return lot.corners.reduce((bits,v,j)=>{
+  const arms=v.edges.filter(e=>hasEdge(cells,e,'boulevard'))
+  return arms.length>=2&&arms.every(e=>[e.a,e.b].some(i=>cells[i]?.id==='boulevard'&&cells[i].profile===2))?bits|(1<<j):bits
+ },0)
+}
+
+export function paving(camp,material,grid,scape){
+ const {coast,biome:{water:waterColor}}=scape
  const water=camp.field.water
- const shore=shoreline(water,coast)
+ const shore=shoreline(water,coast,camp.field)
  const rows=Math.ceil(grid.lots.length/256)
  const pixels=new Uint8Array(256*rows*4)
  const texture=new T.DataTexture(pixels,256,rows)
@@ -62,8 +73,12 @@ export function paving(camp,material,grid,desert=false,waterColor=0x458997,coast
   for(const i of update){
    const lot=grid.lots[i],p=cells[i],k=4*i,type=kindOf(cells,i)
    const bends=lot.corners.reduce((m,v,j)=>m+(junctions.has(v)?1<<j:0),0)
-   pixels[k]=type||(!p&&lot.open&&bends?6:0)
+   const curves=!p&&bends?cycleCorners(lot,cells):0
+   // The rounding is part of the two built rows, even when the fourth
+   // corner falls just beyond the land mask.
+   pixels[k]=type||(!p&&bends&&(lot.open||curves)?6:0)
    pixels[k+1]=p?.porch!=null?(p.porch?10:5):type?streetMask(grid,cells,i)+(square(grid,cells,i)?128:0):0
+   if(pixels[k]===6)pixels[k+1]=curves
    if(type===5&&p.profile===2)pixels[k+1]|=32
    pixels[k+2]=(p?.edges||0)+16*bends
    for(let a=0;a<4;a++){const j=lot.neighbors[a];linkPixels[k+a]=j!=null&&j>=0?kindOf(cells,j):0}
@@ -101,11 +116,13 @@ export function paving(camp,material,grid,desert=false,waterColor=0x458997,coast
  const lamps=new Uint8Array(rows*256*2)
  const pools=new T.DataTexture(lamps,256,rows,T.RGFormat)
  pools.needsUpdate=true
- const paint={coast,shore,snow:{value:0},night:{value:0},
+ const paint={coast,shore,frost:{value:0},snow:{value:0},night:{value:0},
   resetLights(){lamps.fill(0);pools.needsUpdate=true},
   lamp(i,x,z){lamps[2*i]=Math.round(128+240*x);lamps[2*i+1]=Math.round(128+240*z)}
  }
  material.onBeforeCompile=shader=>{
+  Object.assign(shader.uniforms,surfaceUniforms(camp,scape))
+  shader.uniforms.frost=paint.frost
   shader.uniforms.snow=paint.snow
   shader.uniforms.night=paint.night
   shader.uniforms.pools={value:pools}
@@ -128,7 +145,7 @@ export function paving(camp,material,grid,desert=false,waterColor=0x458997,coast
    varying float plot; varying vec2 parcel;
    varying vec3 worldPoint;
    
-   uniform float snow,night;
+   uniform float snow,night,frost;
    uniform sampler2D pools;
    uniform vec3 seaColor;
    uniform sampler2D shore;
@@ -144,6 +161,7 @@ export function paving(camp,material,grid,desert=false,waterColor=0x458997,coast
     q+=dot(q,q.yzx+33.33);
     return fract((q.x+q.y)*q.z);
    }
+   ${surfaceGLSL}
    vec3 pavement(vec2 p,vec2 scale,vec3 base,float fade){
     vec2 s=p*scale;
     s.x+=.5*mod(floor(s.y),2.);
@@ -207,20 +225,12 @@ export function paving(camp,material,grid,desert=false,waterColor=0x458997,coast
     float grain=(hashLot(floor(worldPoint.xz*52.))-.5)*(1.-smoothstep(.005,.024,length(fwidth(worldPoint.xz))));
     float edge=max(abs(p.x),abs(p.y));
     if(dataLot.w==1) diffuseColor.rgb*=1.+.15*grain*nearView;
-    ${desert?`if(dataLot.w==1 && nearView>0. && diffuseColor.r>diffuseColor.g){
-     vec2 q=worldPoint.xz;
-     float ripple=dot(q,vec2(13.,26.))+3.*sin(q.x*2.3+q.y)+sin(q.y*3.);
-     diffuseColor.rgb*=1.+.036*sin(ripple)*nearView;
-    }`:''}
-    float wet=texture2D(shore,worldPoint.xz/145.+.5).r;
-    if(wet>.005){
-     vec2 st=worldPoint.xz;
-     float tide=wet+.009*sin(st.x*1.7+st.y*1.2)+.006*sin(st.y*3.7-st.x);
-     float aa=min(.16,fwidth(tide)*.48);
-     vec3 sand=mix(diffuseColor.rgb,vec3(.59,.444,.267),.77+.08*grain);
-     vec3 shallow=mix(vec3(.168,.459,.405),seaColor,smoothstep(.45,.94,tide));
-     diffuseColor.rgb=mix(diffuseColor.rgb,sand,smoothstep(.025,.29,tide));
-     diffuseColor.rgb=mix(diffuseColor.rgb,shallow,smoothstep(.45-aa,.53+aa,tide));
+    vec2 coastRG=texture2D(shore,worldPoint.xz/145.+.5).rg;
+    float wet=coastRG.r;
+    diffuseColor.rgb=landscapeColor(diffuseColor.rgb,worldPoint,coastRG,grain,nearView,length(transformDirectionByInverseViewMatrix(normalize(vNormal),viewMatrix).xz));
+    if(frost>0. && wet<.43){
+     float rime=smoothstep(.24,.8,fieldNoise(worldPoint.xz*1.3)+grain*.44);
+     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.78,.90,1.),.19+.45*rime);
     }
     vec3 naturalGround=diffuseColor.rgb;
     int kind=dataLot.x;
@@ -273,11 +283,21 @@ export function paving(camp,material,grid,desert=false,waterColor=0x458997,coast
       if((sides&2)!=0)lane=min(lane,.5-p.y);
       if((sides&4)!=0)lane=min(lane,.5+p.x);
       if((sides&8)!=0)lane=min(lane,.5+p.y);
+      // Round the inside kerb without changing either exit cross-section.
+      if(kind==5&&(sides==3||sides==6||sides==12||sides==9)){
+       vec2 dist=vec2((sides&1)!=0?.5-p.x:.5+p.x,(sides&2)!=0?.5-p.y:.5+p.y);
+       float radius=.26;
+       float t=max(0.,radius-abs(dist.x-dist.y));
+       lane-=.25*t*t/radius;
+      }
+      int corner=0;
       float bend=2.;
-      if((dataLot.z&16)!=0)bend=min(bend,length(p+vec2(.5)));
-      if((dataLot.z&32)!=0)bend=min(bend,length(p-vec2(.5,-.5)));
-      if((dataLot.z&64)!=0)bend=min(bend,length(p-vec2(.5)));
-      if((dataLot.z&128)!=0)bend=min(bend,length(p-vec2(-.5,.5)));
+      for(int j=0;j<4;j++){
+       if((dataLot.z&(16<<j))==0)continue;
+       vec2 dir=vec2(j==1||j==2?1.:-1.,j>=2?1.:-1.);
+       float radius=length(p-dir*.5);
+       if(radius<bend){bend=radius;corner=1<<j;}
+      }
       lane=min(lane,bend);
       if(kind==6){d=lane;w=.97;}else d=0.;
 
@@ -285,9 +305,12 @@ export function paving(camp,material,grid,desert=false,waterColor=0x458997,coast
       if(lane<.157)col=vec3(.24,.334,.098);
       if(lane>.728)col=pavement(parcel,vec2(6.),vec3(.665,.522,.359),nearView);
       if(abs(lane-.16)<.028||abs(lane-.723)<.023)col=vec3(.775,.676,.475);
-      if(kind==5&&(dataLot.y&32)!=0&&lane>.18&&lane<.704){
+      bool cycling=kind==5?(dataLot.y&32)!=0:(dataLot.y&corner)!=0;
+      if(cycling&&lane>.18&&lane<.704){
        col=mix(vec3(.55,.255,.17),vec3(.71,.37,.245),smoothstep(.185,.30,lane));
-       if(abs(lane-.635)<.012||abs(lane-.244)<.012)col=vec3(.97,.844,.644);
+       float stripe=min(abs(lane-.635),abs(lane-.244));
+       float aa=clamp(fwidth(lane)*.52,.001,.012);
+       col=mix(col,vec3(.97,.844,.644),1.-smoothstep(.012-aa,.012+aa,stripe));
       }
       // Only open the outer sidewalk at a real junction. Match the
       // incoming pavement at the seam and taper it into the carriageway.
@@ -352,7 +375,7 @@ export function warpInstances(mat,depth,grid,ghost,lots){
  for(const l of grid.lots)l.corners.forEach((v,j)=>{
   corners[8*l.i+2*j]=v.x;corners[8*l.i+2*j+1]=v.z
  })
- const warp={dark:{value:0},snow:{value:0}}
+ const warp={dark:{value:0},frost:{value:0},snow:{value:0}}
  const masonry=mat.clone(),glazing=mat.clone()
  let sheet
  const delta=new T.DataTexture(corners,512,rows,T.RGBAFormat,T.FloatType)
@@ -378,9 +401,11 @@ export function warpInstances(mat,depth,grid,ghost,lots){
    }
   `)
   if(m===mat||m===masonry){
+   shader.uniforms.frost=warp.frost
    shader.uniforms.snow=warp.snow
-   shader.fragmentShader='uniform float snow;\n'+shader.fragmentShader.replace('#include <normal_fragment_begin>',`#include <normal_fragment_begin>
+   shader.fragmentShader='uniform float snow,frost;\n'+shader.fragmentShader.replace('#include <normal_fragment_begin>',`#include <normal_fragment_begin>
     float exposureY=transformDirectionByInverseViewMatrix(normal,viewMatrix).y;
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.72,.87,1.),frost*.54*smoothstep(.18,.84,exposureY));
     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.88,.94,1.),snow*smoothstep(.06,.38,exposureY));
    `)
   }
@@ -389,6 +414,34 @@ export function warpInstances(mat,depth,grid,ghost,lots){
    shader.fragmentShader='uniform float night;\n'+shader.fragmentShader
   }
   if(m===mat){
+   shader.vertexShader='varying vec4 strata;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+    strata=vec4(0.);
+    if(lotIndex < -1.5){
+     float tag=fract(-lotIndex);
+     if(tag==.25)strata=instanceMatrix*vec4(position,1.);
+     if(tag==.125||tag==.375)strata.w=-smoothstep(-.5,.38,position.y);
+     if(tag==.375&&position.y>0.){
+      transformed.xz*=.085;
+      transformed.x+=.5;
+     }
+    }
+   `)
+   shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`#include <opaque_fragment>
+    if(strata.w<0.)gl_FragColor.a=1.+.88*strata.w;
+   `)
+   shader.fragmentShader='varying vec4 strata;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+    if(strata.w>.5){
+     vec3 b=strata.xyz;
+     float band=dot(b,vec3(1.21,8.,.73))+.17*sin(13.*b.x+9.*b.z);
+     float groove=1.-smoothstep(.015,.145,abs(fract(band)-.5));
+     vec3 n=fract(floor(b*49.)*.1031);
+     n+=dot(n,n.yzx+33.33);
+     float grit=fract((n.x+n.y)*n.z)-.5;
+     float joint=abs(fract(1.6*b.x+.68*b.z+.041*sin(21.*b.z))-.5);
+     float fade=1.-smoothstep(.015,.064,length(fwidth(b)));
+     diffuseColor.rgb*=.96+.25*grit*fade-.18*groove*(1.-smoothstep(.14,.62,fwidth(band)))-.32*fade*(1.-smoothstep(.004,.023,joint));
+    }
+   `)
    shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
     if(night>.5 && diffuseColor.r>.995 && abs(diffuseColor.g-.715)<.012 && abs(diffuseColor.b-.25)<.025)
      totalEmissiveRadiance+=vec3(1.,.59,.17);

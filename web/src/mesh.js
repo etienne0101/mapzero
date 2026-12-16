@@ -175,12 +175,13 @@ function assemble(camp,faces,hubs,twist){
  const order=twist>.2?new Float64Array((2*Math.ceil(76*1.25)+2)**2):null
  if(order){
   const co=Math.cos(camp.meshAngle),si=Math.sin(camp.meshAngle)
+  const blend=camp.gridBlend??=(camp.gridVersion===3&&Object.keys(camp.cells??{}).length?.32:.69)
   const mid=Math.ceil(76*1.25)+.5
   for(const p of vertices){
    const u=p.col-mid,v=p.row-mid
    order[p.id]=p.x+p.z
-   p.x+=(co*u-si*v-p.x)*.32
-   p.z+=(si*u+co*v-p.z)*.32
+   p.x+=(co*u-si*v-p.x)*blend
+   p.z+=(si*u+co*v-p.z)*blend
   }
  }
  const lookup=new Map(),edges=[],lots=[],rows=[]
@@ -281,7 +282,8 @@ export function guidedCorner(grid,p,x,z){
    const ring=grid.lots[i].corners.map(v=>v===p?q:v)
    return ring.every((a,n)=>{
     const b=ring[(n+1)%4],c=ring[(n+2)%4]
-    return (b.x-a.x)*(c.z-b.z)-(b.z-a.z)*(c.x-b.x)>.32
+    const ux=b.x-a.x,uz=b.z-a.z,vx=c.x-b.x,vz=c.z-b.z
+    return ux*vz-uz*vx>.32&&Math.abs(ux*vx+uz*vz)<.4*Math.hypot(ux,uz)*Math.hypot(vx,vz)
    })
   }))return [dx,dz]
   dx*=.8;dz*=.8

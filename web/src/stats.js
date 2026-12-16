@@ -39,7 +39,7 @@ function details(g,c,open,esc){
  if(elite.demand||elite.supply){
   noble='<h3>Notables · manoirs et châteaux</h3>'+bar(elite.supply,elite.demand,'Demeures nobles')+
    '<div class="split"><ul><li class="head"><span>Demande (familles)</span><b>'+elite.demand+'</b></li>'+notables+'</ul>'+
-   '<ul><li class="head"><span>Offre (familles)</span><b>'+elite.supply+'</b></li><li><span>Manoir · 1 par étage</span></li><li><span>Château · 2 par étage</span></li></ul></div>'+
+   '<ul><li class="head"><span>Offre (familles)</span><b>'+elite.supply+'</b></li><li><span>Manoir · 1 par domaine</span></li><li><span>Château · 2 par étage</span></li></ul></div>'+
    (elite.demand>elite.supply?'<p class="warn">'+plural(elite.demand-elite.supply,'famille')+' de notables cherche'+(elite.demand-elite.supply>1?'nt':'')+' une demeure. Un manoir ou un château les attire.</p>':
     '<p class="ok">Notables logés : leurs quartiers s’animent de promeneurs.</p>')
  }

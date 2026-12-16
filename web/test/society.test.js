@@ -53,7 +53,7 @@ test('université et commerces de prestige demandent des manoirs et châteaux',(
  assert.equal(s.elite.demand,3+4+1)
  c.cells[at(0,5).i]={id:'manor',h:2}
  c.cells[at(3,5).i]={id:'castle',h:3}
- assert.equal(census(g,c).elite.supply,2+6)
+ assert.equal(census(g,c).elite.supply,1+6)
 })
 test('une cour fermée par des bâtiments est repérée, les abris l’évitent',async()=>{
  const {cloisters}=await import('../src/courtyard.js')

@@ -68,7 +68,7 @@ export function architecture(camp,height,put,box,grid,setLot=()=>{},each=null,sa
   const shop=shops[id],hall=id==='market',size=group.length
   const lift=hall?Math.min(.53,.09+.114*Math.sqrt(size)):0
   const academic=['library','school'].includes(id),works=['paper','saw','kiln','iron'].includes(id)
-  const manor=id==='manor',castle=id==='castle',noble=castle||manor
+  const fort=id==='fortress',manor=id==='manor',castle=id==='castle',noble=castle||manor||fort
   const seed=((Math.imul(lead,2654435761)>>>0)%101)/101
   const tone=(color,k)=>new T.Color(color).multiplyScalar(k).getHex()
   const paris=style.id==='paris'&&!noble&&!works
@@ -79,12 +79,12 @@ export function architecture(camp,height,put,box,grid,setLot=()=>{},each=null,sa
   const granite=[0xa49c8d,0xa59b8a,0xc6c0b3,0xb6a795][cottage]
   const prestige=shops[id]?.prestige,gothic=prestige&&manner(style.id)==='gothic'
   const kind=noble||prestige&&!gothic?'ashlar':works?'log':style.kind
-  const baseTrim=castle?0xb39872:works?0x58331f:style.trim
-  const baseWall=castle?0xc8b99e:manor||prestige&&!gothic?0xeed9b3:works?0xb68053:tone(style.wall,.925+.145*seed)
-  const tiles=paris||flemish?style.roof:breton?[0x374451,0x434a57,0x414d5d,0x363e4b][cottage]:noble?0x35465b:hall?0x366466:({school:0x88503d,library:0x416463,iron:0x4f4140})[id]||tone(style.roof,.875+.21*seed)
-  const rise=breton?[.535,.48,.494,.56][cottage]:manor?.54:hall?.26+lift*.34:style.rise*(academic?1.04:1),stone=0x998a7b,ivory=0xefdbb8
+  const baseTrim=works?0x58331f:style.trim
+  const baseWall=fort?tone(style.wall,.78):castle||manor?style.wall:prestige&&!gothic?0xeed9b3:works?0xb68053:tone(style.wall,.925+.145*seed)
+  const tiles=paris||flemish?style.roof:breton?[0x374451,0x434a57,0x414d5d,0x363e4b][cottage]:noble?style.roof:hall?0x366466:({school:0x88503d,library:0x416463,iron:0x4f4140})[id]||tone(style.roof,.875+.21*seed)
+  const rise=breton?[.535,.48,.494,.56][cottage]:noble?style.rise*1.14:hall?.26+lift*.34:style.rise*(academic?1.04:1),stone=0x998a7b,ivory=0xefdbb8
   const courts=new Map()
-  const decks=hall||castle?new Set():grid?terraces(cells,grid,group,courts):new Set(group.filter(i=>deck(cells,i)))
+  const decks=hall||castle||fort?new Set():grid?terraces(cells,grid,group,courts):new Set(group.filter(i=>deck(cells,i)))
   const stairs=stairwells(cells,grid,decks)
   const same=(j,h)=>cells[j]?.id===id&&cells[j].h>=h
   const adj=(i,d)=>grid?grid.lots[i].neighbors[dirs.indexOf(d)]:i+d
@@ -121,11 +121,11 @@ export function architecture(camp,height,put,box,grid,setLot=()=>{},each=null,sa
    const near=d=>adj(i,d)
    const {h}=cells[i],x=X(i),z=Y(i),top=base+h*.5+lift
    const ground=terrain.get(i)
-   if(clipped.has(i)){
+   if(clipped.has(i)&&!fort){
     cornerBay(i,top,rise,tiles,wall,trim)
     continue
    }
-   const joined=j=>cells[j]?.id===id&&cells[j].h===h&&!decks.has(j)
+   const joined=j=>cells[j]?.id===id&&cells[j].h===h&&!decks.has(j)&&(!fort||cells[j].parts?.[h-1]===3)
    const profile=breton?roofCell(i,joined,true,grid):null
    const roofEnds=profile?.ends
    const span=d=>{
@@ -139,7 +139,9 @@ export function architecture(camp,height,put,box,grid,setLot=()=>{},each=null,sa
    }
    const mass=group.length>=4
    const porch=cells[i].porch
-   const tower=!paris&&!flemish&&!breton&&isResidence(id)&&h>=3&&dirs.every(d=>!same(near(d),h))
+   const module=cells[i].parts?.[h-1]??0
+   const peak=dirs.every(d=>!same(near(d),h))
+   const tower=fort?module===1||module===0&&h>=3&&peak:!paris&&!flemish&&!breton&&isResidence(id)&&h>=3&&dirs.every(d=>!same(near(d),h))
    foundation(put,i,cells[i],base,ground,k=>cells[near(dirs[k])],wall,stone,ivory,trim)
    const cut=clearance(cells[i])*.5
    const side=stairs.get(i),access=side!=null
@@ -186,6 +188,30 @@ export function architecture(camp,height,put,box,grid,setLot=()=>{},each=null,sa
      }
      function pane(a,b,w,t,color){
       put(15,x+dx*.524+a*dz,y+b,z+dz*.524-a*dx,w,t,.025,color,Math.atan2(dx,dz))
+     }
+     if(fort){
+      const role=cells[i].parts?.[j]??0
+      const gate=porch===dirs.indexOf(d)%2&&j===cut*2
+      const door=!j&&d===doorSide&&porch==null&&!lower
+      detail(0,.44,1,.06,.095,ivory)
+      if(gate||door){
+       detail(0,.027,.49,.37,.073,trim)
+       if(gate){
+        detail(0,.045,.36,.336,.04,0xa03438,.55)
+        detail(0,.097,.055,.235,.025,0xe9bd62,.58)
+        detail(0,.195,.21,.054,.025,0xe9bd62,.58)
+       }else for(const s of [-1,1])detail(s*.11,.015,.205,.336,.052,0x623d2a,.542)
+       for(const s of [-1,1])detail(s*.293,.006,.062,.432,.13,ivory)
+      }else for(const a of role===3?[-.32,0,.32]:[-.235,.235]){
+       const w=[.108,.072,.153,.222][role],b=role===2?.056:.126
+       detail(a,b-.03,w+.058,.407-b,.045,ivory)
+       pane(a,b,w,.35-b,role===2?0x396690:0x283338)
+       if(role>=2){
+        detail(a,b,.019,.352-b,.024,0xe5ca94,.55)
+        detail(a,.237,w,.02,.024,0xe5ca94,.55)
+       }
+      }
+      continue
      }
      if(corner===1&&j>0&&(paris||flemish)){
       // One projecting bay per street corner, shared by its two facades.
@@ -322,12 +348,26 @@ export function architecture(camp,height,put,box,grid,setLot=()=>{},each=null,sa
      }
     }
    }
-   if(noble&&!tower)for(const u of [-1,1])for(const v of [-1,1]){
-    if(!same(near(u),1)&&!same(near(v*N),1)&&(castle||mass))
+   if(noble&&!tower&&porch==null)for(const u of [-1,1])for(const v of [-1,1]){
+    if(!same(near(u),1)&&!same(near(v*N),1)&&(castle||fort||mass))
      bartizan(put,x+u*.401,z+v*.401,base,top-base,tiles,wall,castle?trim:ivory)
    }
-   if(tower&&!decks.has(i)){turret(put,x,z,top,tiles,wall,castle?trim:ivory,castle,seed);continue}
-   if(castle){
+   if(tower&&!decks.has(i)){turret(put,x,z,top,tiles,wall,noble?trim:ivory,fort&&(style.rise<.42||module===1&&h>=4),seed);continue}
+   if(fort&&porch!=null){
+    for(const s of [-1,1])for(const v of [-1,1]){
+     const a=.405*s,b=.415*v
+     if(!same(near(porch?v*N:s),1))bartizan(put,x+a,z+b,base+cut,top-base-cut,tiles,wall,ivory)
+    }
+   }
+   if(fort&&module===2){
+    const r=.28+style.rise*.55
+    put(1,x,top,z,1.08,r,1.08,tiles)
+    put(6,x,top+r-.08,z,.285,.298,.285,wall)
+    put(10,x,top+r+.218,z,.399,.42,.399,tiles)
+    put(5,x,top+r+.631,z,.063,.071,.063,0xe3ba51)
+    continue
+   }
+   if(fort&&module===0){
     box(x,top,z,1,.04,1,tiles)
     for(let j=0;j<4;j++)if(!same(near(dirs[j]),h)){
      const u=[1,0,-1,0][j],v=[0,1,0,-1][j]
@@ -379,6 +419,13 @@ export function architecture(camp,height,put,box,grid,setLot=()=>{},each=null,sa
      }
     }
     continue
+   }
+   if(castle&&porch!=null)for(const s of [-1,1]){
+    const dx=porch?0:s,dz=porch?s:0
+    if(same(near(dx+dz*N),1))continue
+    put(0,x+dx*.578,base+cut,z+dz*.578,.77,.055,.235,ivory,Math.atan2(dx,dz))
+    for(let j=-3;j<=3;j++)put(0,x+dx*.671+dz*j*.115,base+cut+.05,z+dz*.671-dx*j*.115,.03,.131,.03,trim)
+    put(0,x+dx*.671,base+cut+.177,z+dz*.671,.77,.025,.044,trim,Math.atan2(dx,dz))
    }
    if(manor&&i===entrance){
     for(const s of [-1,1]){

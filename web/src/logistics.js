@@ -56,6 +56,11 @@ export function logistics(g,world,current,{esc,num,commit}){
   $('#land').onclick=()=>{sea=false;version++;render()}
   if(!target)return
   $('#dest').onchange=e=>{b=Number(e.target.value);version++;render()}
+  if(current.generated||target.generated||!world?.style&&!r){
+   message('Les nouvelles liaisons nécessitent deux camps sur le globe.')
+   for(const button of dialog.querySelectorAll('#link,#find'))button.disabled=true
+   return
+  }
   if(r)$('#auto').onchange=e=>{r.paused=!e.target.checked;commit();render()}
   if(sea&&ready&&$('#link'))$('#link').onclick=async e=>{
    const n=++version

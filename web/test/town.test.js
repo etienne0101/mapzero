@@ -25,7 +25,7 @@ test('manoir et château accessibles dans le camp à 500, sept niveaux au maximu
   assert.match(build(g,c,i,id,false,grid),/Hauteur/)
   assert.deepEqual(c.stock,before)
  }
- assert.equal(capacity(g,c),6+14*4)
+ assert.equal(capacity(g,c),6+8*4)
  delete g.sevenLevels
  g.rules.floors=5
  assert.equal(migrate(g).rules.floors,7)

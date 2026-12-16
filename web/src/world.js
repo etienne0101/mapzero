@@ -39,7 +39,7 @@ export async function globe(onPick,onZoom,onCamp){
  const map=new maplibregl.Map({container:'map',style,center:[11,35],zoom:opening,minZoom:0,maxZoom:16,maxPitch:68,pitch:0,bearing:0,attributionControl:false,pixelRatio:Math.min(devicePixelRatio,1.6)})
  map.addControl(new maplibregl.AttributionControl({compact:true,}))
  map.addControl(new maplibregl.NavigationControl({visualizePitch:true}),'bottom-right')
- map.setPadding({left:innerWidth>760?335:0,top:55,right:0,bottom:0})
+ map.setPadding({left:innerWidth>760&&!document.body.classList.contains('intro')?335:0,top:55,right:0,bottom:0})
  // Estimate the projected limb along an eastward great circle. This
  // follows MapLibre's camera, including its padding, without private APIs.
  const halo=document.createElement('div')
@@ -61,9 +61,9 @@ export async function globe(onPick,onZoom,onCamp){
   return r
  }
  function frame(){
-  const w=innerWidth>760?innerWidth-355:innerWidth-26
+  const w=innerWidth>760&&!document.body.classList.contains('intro')?innerWidth-355:innerWidth-26
   const target=Math.min(innerHeight-153,w)*.45
-  map.setPadding({left:innerWidth>760?335:0,top:innerWidth>760?80:0,right:0,bottom:innerWidth>760?0:120})
+  map.setPadding({left:innerWidth>760&&!document.body.classList.contains('intro')?335:0,top:innerWidth>760?80:0,right:0,bottom:innerWidth>760?0:120})
   if(map.getZoom()>2.1||map.getPitch()||!map.getContainer().clientWidth)return
   for(let j=0;j<3;j++){
    const r=orbital()
@@ -85,7 +85,7 @@ export async function globe(onPick,onZoom,onCamp){
   if(active&&map.getZoom()>8&&!map.getTerrain())map.setTerrain({source:'elevation',exaggeration:1})
   if(active&&map.getZoom()<7&&map.getTerrain())map.setTerrain(null)
  })
- map.on('error',e=>{if(e.error?.status===403||e.error?.status===401)onZoom(-1)})
+ map.on('error',e=>{if([401,402,403,429].includes(e.error?.status))queueMicrotask(()=>onZoom(-1))})
  const empty={type:'FeatureCollection',features:[]}
  map.once('load',()=>{
   active=true
@@ -144,10 +144,11 @@ export async function globe(onPick,onZoom,onCamp){
  function pins(camps,paths=roads,lines=shipping,ways=natural){
   shipping=lines;natural=ways
   roads=paths
-  settlements=camps
+  settlements=camps.filter(c=>!c.generated)
   borders()
   old.forEach(m=>m.remove())
-  old=camps.map((c,i)=>{
+  old=settlements.map(c=>{
+   const i=camps.indexOf(c)
    const el=document.createElement('button')
    el.textContent='◆ '+c.name;el.className='pin'
    el.onclick=e=>{e.stopPropagation();onCamp(i)}
@@ -176,5 +177,5 @@ export async function globe(onPick,onZoom,onCamp){
   }
   sailing=requestAnimationFrame(step)
  }
- return {map,pins,show,style,fleet,get opening(){return opening}}
+ return {map,pins,show,style,fleet,dispose(){clearTimeout(sailing);cancelAnimationFrame(sailing);map.remove()},get opening(){return opening}}
 }

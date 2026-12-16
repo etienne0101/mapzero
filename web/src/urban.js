@@ -13,7 +13,7 @@ export const profiles={
 export const districts=['Les Jardins','Quartier latin','La Marine','Les Halles','Les Ateliers','Les Prés','Les Beaux Quartiers','Le Parvis','Le Faubourg']
 const events=['Marché des producteurs','Fête du port','Journée des étudiants','Salon des artisans','Soirée des lanternes','Grande foire','Promenade du dimanche']
 const clamp=x=>Math.max(0,Math.min(100,Math.round(x)))
-const kind=id=>id==='college'||id==='school'||id==='library'?1:id==='port'||id==='quay'?2:
+const kind=id=>id==='college'||id==='school'||id==='library'?1:id==='port'||id==='marina'||id==='quay'?2:
  ['saw','kiln','iron','quarry','gold','paper'].includes(id)?4:id==='pasture'?5:
  shops[id]?.prestige||id==='manor'||id==='castle'?6:shops[id]?3:id==='monument'?7:id==='garden'||id==='flowerDeck'?0:8
 
