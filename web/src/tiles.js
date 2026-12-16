@@ -2,16 +2,27 @@ import {VectorTile} from '@mapbox/vector-tile'
 import {PbfReader} from 'pbf'
 import {ids,N,S,X,Y} from './land.js'
 const cache=new Map()
+// Metadata is immutable during a session. Share concurrent tile requests
+// and retry failures instead of caching a rejected promise.
+const metadata=new Map(),pending=new Map()
 export async function json(url){
+ if(!metadata.has(url))metadata.set(url,readJSON(url).catch(e=>{metadata.delete(url);throw e}))
+ return structuredClone(await metadata.get(url))
+}
+async function readJSON(url){
  const res=await fetch(url,{signal:AbortSignal.timeout(16000)})
- if(!res.ok)throw Error('MapTiler indisponible ('+res.status+'). Vérifie la clé et le quota.')
+ if(!res.ok)throw Object.assign(Error('MapTiler indisponible ('+res.status+'). Vérifie la clé et le quota.'),{status:res.status})
  return res.json()
 }
 export async function load(template,x,y,dem,z=13){
  const url=template.replace('{z}',z).replace('{x}',(x+2**z)%2**z).replace('{y}',y)
  if(cache.has(url))return cache.get(url)
+ if(!pending.has(url))pending.set(url,readTile(url,dem).finally(()=>pending.delete(url)))
+ return pending.get(url)
+}
+async function readTile(url,dem){
  const res=await fetch(url,{signal:AbortSignal.timeout(16000)})
- if(!res.ok)throw Error('Tuile manquante. Impossible de vérifier le site ('+res.status+').')
+ if(!res.ok)throw Object.assign(Error('Tuile manquante. Impossible de vérifier le site ('+res.status+').'),{status:res.status})
  let result
  if(dem){
   const im=await createImageBitmap(await res.blob(),{colorSpaceConversion:'none'})

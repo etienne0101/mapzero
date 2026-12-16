@@ -1,6 +1,7 @@
 import {groundProfile} from './foundations.js'
 import {terrace} from './roadside.js'
 import {clearance} from './commerce.js'
+import {garrison} from './defence.js'
 import {build,canArch} from './game.js'
 import {isStreet} from './streets.js'
 
@@ -35,11 +36,11 @@ export function guidedLot(grid,cells,hit,previous){
  return {...hit,i}
 }
 
-export function buildingDraft(game,camp,grid,id,path,finish=0){
+export function buildingDraft(game,camp,grid,id,path,finish=0,part=0){
  const cells={...camp.cells},stock=[...(camp.stock??game.stock)],next={...camp,cells,stock}
  for(const i of path.keys()){
   if(cells[i])cells[i]={...cells[i]}
-  const error=build(game,next,i,id,false,grid)
+  const error=build(game,next,i,id,false,grid,null,part)
   if(error)return {error}
   if(terrace(id))cells[i].finish=finish
  }
@@ -73,10 +74,14 @@ export function alongStreet(grid,cells,start,end,allowed){
 
 // A porch is a contiguous void below a stack of occupied floors.
 // Draft on copies so cancelling a span never spends part of its cost.
-export function porchDraft(game,camp,grid,id,path,fill=false,bases,height,sample){
+export function porchDraft(game,camp,grid,id,path,fill=false,bases,height,sample,part=0){
  const cells={...camp.cells},stock=[...(camp.stock??game.stock)],next={...camp,cells,stock}
  const ids=[...path.keys()],first=ids[0],source=cells[first]
  const result={grid,next,offsets:{},levels:new Map(),count:0}
+ const finish=()=>{
+  const {error}=garrison(cells)
+  return error?{error}:result
+ }
  const axis=(i,previous)=>{
   const sides=grid.lots[i].neighbors
   const street=sides.findIndex(j=>isStreet(cells[j]?.id)||cells[j]?.porch===grid.lots[j]?.neighbors.indexOf(i)%2)
@@ -96,7 +101,10 @@ export function porchDraft(game,camp,grid,id,path,fill=false,bases,height,sample
    return
   }
   // Lift an isolated ground floor intact, just like a new arcade span.
-  if(c.h===1&&c.porch==null&&game.rules.floors>=2)c.h=2
+  if(c.h===1&&c.porch==null&&game.rules.floors>=2){
+   c.h=2
+   if(c.id==='fortress')c.parts=[0,c.parts?.[0]??0]
+  }
   if(gap+1>=c.h-(c.homes??0))return 'Conserve un étage au-dessus du passage'
   c.porch??=direction
   c.gap=gap+1
@@ -116,12 +124,12 @@ export function porchDraft(game,camp,grid,id,path,fill=false,bases,height,sample
    if(error)return {error}
   }
   result.label='Percer la galerie'
-  return result
+  return finish()
  }
  if(source&&ids.length===1){
   if(!fill){
    const error=open(first,axis(first))
-   return error?{error}:result
+   return error?{error}:finish()
   }
   const gap=clearance(source),c=cells[first]={...source}
   if(c.porch==null)return {error:'Aucun porche à combler'}
@@ -151,9 +159,10 @@ export function porchDraft(game,camp,grid,id,path,fill=false,bases,height,sample
  for(const [k,i] of ids.entries()){
   if(k===0&&source)continue
   if(cells[i])return {error:'Emplacement occupé'}
-  const error=build(game,next,i,type,false,grid)
+  const error=build(game,next,i,type,false,grid,null,part)
   if(error)return {error}
   Object.assign(cells[i],{h:level+1,porch:axis(i,ids[k-1]??ids[1]),gap:level})
+  if(type==='fortress')cells[i].parts=[...Array(level).fill(0),part]
   result.levels.set(i,level)
   result.count++
  }

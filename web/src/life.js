@@ -1,3 +1,7 @@
+import {ambience} from './ambience.js'
+import {vehicleScale,maxDelay} from './rightOfWay.js'
+import {skyGLSL} from './sky.js'
+import {patrols,place,guards,modules} from './defence.js'
 import {urbanPlan,occupiedSeat,wornPaths} from './urban.js'
 import {breakers} from './coast.js'
 import {weather} from './weather.js'
@@ -59,13 +63,17 @@ function figures(scene){
  const finery=[0x1f2a44,0x4a1f2b,0x2c3b2e,0x5e4a86,0x7a2f3f,0xe8dcc4]
  function walker(id,phase,detail,sit,purpose,pushing=false){
   const notable=!purpose&&id>=300000
-  const dress=purpose==='sailor'?0x214766:purpose==='artisan'?0xa96736:purpose==='promenade'?finery[id%finery.length]:null
+  const dress=purpose==='guard'?0x9c3036:purpose==='sailor'?0x214766:purpose==='artisan'?0xa96736:purpose==='promenade'?finery[id%finery.length]:null
   const swing=Math.sin(phase)*(1-sit),bob=.004*Math.abs(swing)-.013*sit,coat=dress??(notable?finery[id%finery.length]:coats[id%coats.length]),face=skin[id%skin.length]
   round(0,.009,0,.09,.008,.061,0x60563b)
   box(0,.105+bob,0,.052,.064,.039,coat,.061)
   round(0,.157+bob,.006,.048,.054,.048,face)
   if(!detail&&!sit){box(0,.048,0,.035,.08,.032,leather);return}
-  if(purpose==='sailor'){
+  if(purpose==='guard'){
+   part(2,0,.182+bob,0,.066,.026,.065,0x384652)
+   box(0,.198+bob,0,.013,.034,.035,0xd99e39)
+   box(0,.105+bob,.021,.055,.012,.01,0xf1c66d)
+  }else if(purpose==='sailor'){
    for(const k of [0,1,2])box(0,.086+bob+.015*k,.02,.048,.006,.004,linen)
    part(2,0,.186+bob,0,.069,.018,.061,linen)
    round(0,.198+bob,0,.016,.015,.016,0xbd3e36)
@@ -206,6 +214,7 @@ function figures(scene){
   actor(p,h,trip,zoom){
    x=p.x;y=h;z=p.z;yaw=p.yaw;u=Math.cos(yaw);v=Math.sin(yaw)
    size=1+(1-p.sit)*Math.max(0,Math.min(.36,.98/zoom-1))
+   if(trip.cargo||trip.vehicle)size=vehicleScale(size,trip)
    const step=p.stride*(trip.cargo?24:34+trip.person*17%8)+trip.person
    if(trip.boat){
     size=1
@@ -238,7 +247,6 @@ function figures(scene){
     round(0,.114,.135,.103,.059,.098,trip.cargo.food?0x709e46:0xbe854f)
    }else if(trip.vehicle&&trip.vehicle!=='cart')ride(trip.person,trip.vehicle,p.stride,zoom>.65)
    else if(trip.cargo){
-    size*=trip.cargo.qty>=8?1.15:trip.cargo.qty<5?.86:1
     wagon(trip.person,step,p.stride,trip.cargo,zoom>.56)
    }else{
     size*=1+(1-p.sit)*((trip.person%6)-2)*.036
@@ -260,29 +268,80 @@ function figures(scene){
 
 // Reuse both colour and depth of the town while only its people move.
 // The depth copy keeps walkers hidden behind walls and under tree canopies.
-function backdrop(renderer,overlay){
+function backdrop(renderer,overlay,sky){
+ const clipToTown=new T.Matrix4()
  const depth=new T.DepthTexture(1,1)
  const cache=new T.WebGLRenderTarget(1,1,{depthTexture:depth,samples:2})
- const material=new T.ShaderMaterial({
-  uniforms:{town:{value:cache.texture},terrainDepth:{value:depth}},
-  vertexShader:'varying vec2 coords; void main(){coords=uv;gl_Position=vec4(position.xy,0.,1.);}',
-  fragmentShader:`varying vec2 coords;
-   uniform sampler2D town;
-   uniform sampler2D terrainDepth;
-   void main(){
-    float depthValue=texture2D(terrainDepth,coords).r;
-    gl_FragDepth=depthValue;
-    gl_FragColor=texture2D(town,coords);
-    #include <colorspace_fragment>
-   }`
- })
- const layer=new T.Mesh(new T.PlaneGeometry(2,2),material)
+ const programs=new Map()
+ function program(mode,fog){
+  const key=mode*2+Number(fog)
+  if(programs.has(key))return programs.get(key)
+  // Compile out unused weather. Clear weather should not evaluate a
+  // storm shader on every pixel, especially on a software renderer.
+  const material=new T.ShaderMaterial({
+   defines:{SKY:mode,GROUND_MIST:Number(fog)},
+   uniforms:{...sky,clipToTown:{value:clipToTown},town:{value:cache.texture},terrainDepth:{value:depth}},
+   vertexShader:`varying vec2 coords,cloudUV;
+    varying vec4 flash;
+    uniform mat4 clipToTown;
+    uniform vec3 eye;
+    uniform float skyTime;
+    void main(){
+     coords=uv;
+     gl_Position=vec4(position.xy,0.,1.);
+     vec3 ray=(clipToTown*gl_Position).xyz;
+     cloudUV=(ray.xz+eye.xz*((6.-ray.y)/max(.095,eye.y)))*.012+vec2(-.0024,.0011)*skyTime;
+     #if SKY == 2
+      // One pulse and direction for the entire bolt, calculated only
+      // at the four corners of the background.
+      float age=mod(skyTime+8.,9.)-8.85;
+      float seed=floor((skyTime+8.)/9.)+.47;
+      float angle=(.14+.81*pow(max(0.,eye.y),4.))*sin(seed*43.+1.1);
+      flash=vec4(smoothstep(-.09,0.,age)*(1.-smoothstep(0.,.14,age)),seed,cos(angle),sin(angle));
+     #endif
+    }`,
+   fragmentShader:`varying vec2 coords;
+    uniform sampler2D town;
+    uniform sampler2D terrainDepth;
+    uniform float breeze;
+    ${skyGLSL}
+    void main(){
+     ivec2 texel=ivec2(gl_FragCoord.xy);
+     float depthValue=texelFetch(terrainDepth,texel,0).r;
+     gl_FragDepth=depthValue;
+     gl_FragColor=texelFetch(town,texel,0);
+     // The cache alpha carries a bend weight only on grass and crowns.
+     // Reuse the existing colour pass and keep the root, trunks and masonry fixed.
+     #if SKY == 0 && GROUND_MIST == 0
+     float weight=1.-gl_FragColor.a;
+     if(breeze>0.&&weight>.03&&depthValue<1.){
+      vec3 p=(clipToTown*vec4(coords*2.-1.,depthValue*2.-1.,1.)).xyz;
+      float gust=sin(p.x*1.9+p.z*1.3-breeze*1.75);
+      vec2 bend=vec2(1.,.28)*pixel*weight*gust*2.15;
+      vec4 shade=texture2D(town,coords+bend);
+      gl_FragColor.rgb=mix(gl_FragColor.rgb,shade.rgb,smoothstep(0.,.19,1.-shade.a))*(1.+.048*gust*weight);
+     }
+     #endif
+     gl_FragColor.a=1.;
+     #if SKY > 0 || GROUND_MIST == 1
+      gl_FragColor.rgb=skyLight(gl_FragColor.rgb,coords,depthValue);
+     #endif
+     #include <colorspace_fragment>
+    }`
+  })
+  programs.set(key,material)
+  return material
+ }
+ const layer=new T.Mesh(new T.PlaneGeometry(2,2),program(0,false))
  layer.frustumCulled=false;layer.renderOrder=-100;overlay.add(layer)
  return {
   capture(scene,camera){
    const {width,height}=renderer.domElement
+   layer.material=program(sky.skyMode.value,sky.bankHeight.value>0)
+   sky.pixel.value.set(1/width,1/height)
    cache.setSize(width,height)
    renderer.setRenderTarget(cache);renderer.render(scene,camera);renderer.setRenderTarget(null)
+   clipToTown.multiplyMatrices(camera.matrixWorld,camera.projectionMatrixInverse)
   },
   // While the camera moves the cache would be rebuilt every frame. Draw
   // the town, then the figures over its depth buffer, in a single pass.
@@ -293,12 +352,16 @@ function backdrop(renderer,overlay){
    renderer.render(overlay,camera)
    renderer.autoClear=clear;layer.visible=true
   },
-  dispose(){cache.dispose();material.dispose();layer.geometry.dispose()}
+  dispose(){cache.dispose();for(const m of programs.values())m.dispose();layer.geometry.dispose()}
  }
 }
 
-export function life({root,camp,game,grid,scene,renderer,camera,sample,paint,draw,save,demo,wear,neighbourhood}){
- const overlay=new T.Scene(),people=figures(overlay),background=backdrop(renderer,overlay)
+export function life({root,peaks,horizon,focus,camp,game,grid,scene,renderer,camera,sample,paint,draw,save,demo,wear,neighbourhood}){
+ const calm=matchMedia('(prefers-reduced-motion: reduce)').matches
+ const sky={skyMode:{value:0},skyTime:{value:0},cloudCover:{value:0},horizon:{value:1},
+  impact:{value:new T.Vector3(0,0,-1)},heading:{value:0},eye:{value:new T.Vector3()},pixel:{value:new T.Vector2()},
+  fogMap:{value:null},vapour:{value:null},bankHeight:{value:0},breeze:{value:0}}
+ const overlay=new T.Scene(),people=figures(overlay)
  const sun=new T.DirectionalLight(0xffefce,2.1)
  sun.position.set(-4,7,3)
  overlay.add(new T.HemisphereLight(0xfff8df,0x9eaea8,1.8),sun)
@@ -311,7 +374,9 @@ export function life({root,camp,game,grid,scene,renderer,camera,sample,paint,dra
  <button class="density" aria-pressed="false">Flux</button></div>
  <small></small><div class="legend" hidden>Peu <i></i> Fréquenté</div>`
  root.append(hud)
- const climate=weather(hud,scene,overlay,draw)
+ const climate=weather(hud,scene,overlay,draw,grid,camp,sample,sky,paint.coast,peaks,horizon)
+ const background=backdrop(renderer,overlay,sky)
+ const sound=ambience(climate.sound,grid,camp,paint.coast,focus,camera)
  const surf=breakers(overlay,grid,sample,{...paint,night:climate.dark})
  let waves=false
  const get=s=>hud.querySelector(s)
@@ -383,8 +448,12 @@ export function life({root,camp,game,grid,scene,renderer,camera,sample,paint,dra
  }
  const atlas=get('.atlas')
  const updateMap=()=>paint.density(heat?plan.flow:null,plan.urban.areas,atlas.value)
+ let rounds=[]
  let diners=[],onscreen=[],fast=false
  function replan(){
+  climate.rebuild();sound?.rebuild()
+  delayed.clear()
+  rounds=patrols(camp.cells)
   diners=[]
   const urban=neighbourhood?.()??urbanPlan(camp,grid,game.day)
   const oldPlan=plan
@@ -448,7 +517,7 @@ export function life({root,camp,game,grid,scene,renderer,camera,sample,paint,dra
   stale=true
   if(!frame)frame=requestAnimationFrame(tick)
  }
- const motion=new WeakMap()
+ const motion=new WeakMap(),delayed=new Set()
  let moved=-Infinity,shown=null
  function show(rebuild=false,light=false){
   if(rebuild){
@@ -466,6 +535,14 @@ export function life({root,camp,game,grid,scene,renderer,camera,sample,paint,dra
   const old=visible
   const actors=[]
   visible=0;people.begin()
+  if(camera.zoom>.245&&!heat)for(const [k,route] of rounds.entries()){
+   const span=Math.max(.1,route.len-.46),phase=(time*.34/span+k*.61)%2
+   const p=place(route,.5+(1-Math.abs(phase-1)-.5)*span/Math.max(span,route.len),sample)
+   point.set(p.x,p.y,p.z).project(camera)
+   if(Math.abs(point.x)>1.08||Math.abs(point.y)>1.08||visible>=maxActors)continue
+   people.actor({...p,sit:0,stride:time*.34,yaw:p.yaw+(phase>1?Math.PI:0)},p.y,{person:k,purpose:'guard'},camera.zoom)
+   visible++
+  }
   const scheduled=plan.schedule[Math.floor(time)]
   // Give people already on screen priority when the crowd budget is full.
   let candidates=scheduled
@@ -477,37 +554,56 @@ export function life({root,camp,game,grid,scene,renderer,camera,sample,paint,dra
    }
    candidates=current.concat(incoming)
   }
+  if(delayed.size){
+   const tail=[]
+   for(const t of delayed){
+    const elapsed=time-t.start-t.duration
+    if(elapsed>=maxDelay||time<motion.get(t).time||time-motion.get(t).time>=.4)delayed.delete(t)
+    else if(elapsed>=0&&!scheduled.includes(t))tail.push(t)
+   }
+   if(tail.length)candidates=tail.concat(candidates)
+  }
   if(camera.zoom>.245&&!heat)for(const trip of candidates){
    if(visible>=maxActors)break
    if(plan.skip.has(trip))continue
-   const p=position(trip,time)
+   const p=position(trip,time)??(delayed.has(trip)?position(trip,time,trip.length):null)
    if(!p)continue
    const height=p.deck??sample(p.x,p.z)
-   point.set(p.x,height,p.z).project(camera)
+   const here=delayed.has(trip)?motion.get(trip).p:p
+   point.set(here.x,here.deck??height,here.z).project(camera)
    if(Math.abs(point.x)>1.08||Math.abs(point.y)>1.08)continue
    if(trip.boat)people.actor(p,height+.01,trip,camera.zoom)
    else actors.push({p,trip,height})
    visible++
   }
   if(visible){
-   separate(actors,Math.max(1,Math.min(1.36,.98/camera.zoom)),motion,time)
-   for(const {p,trip} of actors)people.actor(p,(p.deck??sample(p.x,p.z))+.012,trip,camera.zoom)
+   separate(actors,Math.max(1,Math.min(1.36,.98/camera.zoom)),motion,time,sample)
+   for(const {p,trip,hidden,box,behind} of actors){
+    if(hidden){visible--;delayed.delete(trip);continue}
+    if(box){
+     if(behind)delayed.add(trip)
+     else delayed.delete(trip)
+    }
+    people.actor(p,(p.deck??sample(p.x,p.z))+.012,trip,camera.zoom)
+   }
   }
   if(!heat&&!light)for(const seat of onscreen){
    if(visible>=maxActors)break
    if(occupiedSeat(seat,clockHour(time))){people.diner(seat,time);visible++}
   }
+  sound?.listen(actors,paused)
   if(!waves&&!climate.active()&&!old&&!visible&&!rebuild)return
   if(!waves&&!visible&&!climate.active()){renderer.render(scene,camera);stale=true;return}
   people.finish()
-  if(stale&&performance.now()-moved<250)return background.direct(scene,overlay,camera)
+  sky.breeze.value=calm||camera.zoom<.34?0:performance.now()*.001
+  if(stale&&!sky.skyMode.value&&!sky.bankHeight.value&&performance.now()-moved<250)return background.direct(scene,overlay,camera)
   if(stale){background.capture(scene,camera);stale=false}
   renderer.render(overlay,camera)
  }
  let pace=16.7,previousFrame=0
  function tick(t){
   frame=0
-  if(!climate.active()&&(paused||!waves&&!plan.trips.length&&!diners.length))return
+  if(!climate.active()&&(paused||!waves&&!plan.trips.length&&!diners.length&&!rounds.length))return
   frame=requestAnimationFrame(tick)
   // Figures move at 60 fps while frames keep pace, and fall back to
   // 30 fps on a loaded or hot machine. The town stays cached.
@@ -515,7 +611,7 @@ export function life({root,camp,game,grid,scene,renderer,camera,sample,paint,dra
   previousFrame=t
   // A live backdrop filter can cost more than the cached city on a
   // constrained compositor. Retain the gradients and drop only the blur.
-  if(t-last<(visible||climate.active()?pace>20?32:15:waves?48:100))return
+  if(t-last<(!visible&&climate.slow()?48:visible||climate.active()?pace>20?32:15:waves?48:100))return
   const dt=last?Math.min(.066,(t-last)/1000):0
   last=t
   if(fast||document.hidden||document.querySelector(demo?'dialog[open]':'.studio,dialog[open]'))return
@@ -527,7 +623,7 @@ export function life({root,camp,game,grid,scene,renderer,camera,sample,paint,dra
   if(climate.active()||camera.zoom>.245&&!heat)show()
  }
  get('.run').onclick=()=>{
-  paused=!paused;get('.run').textContent=paused?'▶':'Ⅱ'
+  paused=!paused;draw();get('.run').textContent=paused?'▶':'Ⅱ'
   get('.run').title=paused?'Reprendre la circulation':'Suspendre la circulation'
   if(!paused&&!frame){last=previousFrame=0;frame=requestAnimationFrame(tick)}
  }
@@ -581,6 +677,8 @@ export function life({root,camp,game,grid,scene,renderer,camera,sample,paint,dra
     }
     title+=' · '+plan.people.filter(p=>p.work===i).length+' employés'
    }
+   if(cell.id==='fortress')return modules[cell.parts?.[cell.h-1]??0]+' · Gardes disponibles '+guards(cell)
+   if(cell.id==='manor')return 'Une famille par manoir, ailes comprises'
    if(residences(cell)){
     const residents=plan.people.filter(p=>p.home===i)
     const jobs=new Set(residents.filter(p=>p.work!=null).map(p=>game.catalog[camp.cells[p.work].id].name))
@@ -595,7 +693,7 @@ export function life({root,camp,game,grid,scene,renderer,camera,sample,paint,dra
    cancelAnimationFrame(frame);hud.remove()
    if(pending)(idle?cancelIdleCallback:clearTimeout)(pending)
    for(const s of signs)s.label.remove()
-   people.dispose();background.dispose();climate.dispose();surf?.dispose()
+   sound?.dispose();people.dispose();background.dispose();climate.dispose();surf?.dispose()
   }
  }
 }

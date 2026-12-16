@@ -1,4 +1,6 @@
-import {shops,isResidence,residences,usableFloors} from './commerce.js'
+import {manors,units} from './households.js'
+import {guards} from './defence.js'
+import {shops,isResidence,usableFloors} from './commerce.js'
 import {isStreet} from './streets.js'
 import {cloisters} from './courtyard.js'
 
@@ -15,21 +17,22 @@ export const perShelter=3,maxShelters=36
 // day's traffic does, so the panel matches the people seen in the streets.
 export function census(g,c){
  const jobs=[],homes={home:0,manor:0,castle:0},elite={demand:0,supply:0,sources:[]}
+ const groups=manors(c)
  let housing=g.rules.settlers,pastureCount=0
  for(const [key,cell] of Object.entries(c.cells)){
   const i=+key,{id,zone}=cell
   if(isStreet(id)||id==='wall'||zone!=null&&zone!==i)continue
   if(id==='pasture'&&pastureCount++%6)continue
   const z=c.zones?.[zone]
-  if(residences(cell)){
-   const n=g.rules.housing*residences(cell)
+  if(units(cell,i,groups)){
+   const n=g.rules.housing*units(cell,i,groups)
    housing+=n
    if(homes[id]!=null)homes[id]+=n;else homes.home+=n
   }
-  if(seats[id])elite.supply+=seats[id]*usableFloors(cell)
+  if(seats[id])elite.supply+=seats[id]*units(cell,i,groups)
   if(isResidence(id)||!usableFloors(cell)||!g.catalog[id]?.enabled)continue
   const building=z&&z.done<z.days
-  const slots=z?Math.min(16,Math.ceil(Math.sqrt(z.lots.length))*(building?2:1)):(shops[id]?.jobs??jobTable[id]??1)*usableFloors(cell)
+  const slots=id==='fortress'?guards(cell):z?Math.min(16,Math.ceil(Math.sqrt(z.lots.length))*(building?2:1)):(shops[id]?.jobs??jobTable[id]??1)*usableFloors(cell)
   jobs.push({i,id,slots})
   if(prestige[id]&&!z){
    const n=prestige[id]*usableFloors(cell)

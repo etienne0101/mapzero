@@ -1,8 +1,10 @@
+import {manors,units} from './households.js'
+import {garrison} from './defence.js'
 import {terrace} from './roadside.js'
 import {bridgeTypes} from './waterfront.js'
 import {berth,portOf,seaLink,atSea,remaining,wingAt,portMax,dividesPort} from './ports.js'
 import {exchanges,exportSurplus} from './exchanges.js'
-import {shops,isShop,residences,usableFloors,clearance} from './commerce.js'
+import {shops,isShop,usableFloors,clearance} from './commerce.js'
 import {work,clearZone} from './zones.js'
 import {appendEdge,eraseEdge,planEdge,isLine,hasEdge} from './lines.js'
 import {footprint,isStreet} from './streets.js'
@@ -24,13 +26,18 @@ export const catalog={
  post:row(shops.post.name,[8,10,6],20,'school'),notary:row(shops.notary.name,[8,12,8,0,2],30,'library'),
  jeweler:row(shops.jeweler.name,[6,10,6,2,6],30,'market'),bank:row(shops.bank.name,[10,18,12,4,8],40,'market'),
  college:row('Université',[20,15,18,8,4],30,'library'),
+ fortress:row('Forteresse',[8,14,4,1]),marina:row('Port de plaisance',[8,6]),
  manor:row('Manoir',[16,18,8,2],500),castle:row('Château',[18,30,14,4,2],500),
  pasture:row('Prairie et élevage',[1]),woodDeck:row('Terrasse en bois',[2]),flowerDeck:row('Terrasse fleurie',[1,1]),garden:row('Jardin',[2]),monument:row('Monument',[3,6,2]),path:row('Chemin de terre',[0,1]),pedestrian:row('Rue piétonne',[0,2,1]),cycleway:row('Piste cyclable',[1,2]),roman:row('Voie romaine',[0,4]),avenue:row('Voie arborée',[3,2]),boulevard:row('Boulevard',[4,6,2]),wall:row('Mur',[0,4]),quay:row('Quai',[2,4]),bridge:row('Pont',[5,3])
 }
 export function initial(){
  return {sevenLevels:true,roads:[],transit:[],mail:[],day:1,stock:[36,30,0,0,0],rules:{...defaults},catalog:structuredClone(catalog),camps:[],rates:structuredClone(factors),expandFree:false}
 }
-export const floors=(camp,id)=>Object.values(camp.cells).reduce((n,c)=>n+(id==='home'?residences(c):c.id===id?usableFloors(c):0),0)
+export function floors(camp,id){
+ if(id!=='home')return Object.values(camp.cells).reduce((n,c)=>n+(c.id===id?usableFloors(c):0),0)
+ const groups=manors(camp)
+ return Object.entries(camp.cells).reduce((n,[i,c])=>n+units(c,+i,groups),0)
+}
 export const capacity=(g,c)=>g.rules.settlers+floors(c,'home')*g.rules.housing
 export const population=g=>g.camps.reduce((sum,c)=>sum+c.pop,0)
 export function reason(g,c,id){
@@ -87,7 +94,7 @@ export function advance(g){
 // A single supported facade is enough. The neighbouring wings may have
 // different uses or heights. Never excavate a shop or house behind it
 // unless it belongs to the same continuous, supported wing.
-export const canArch=c=>c&&c.id!=='span'&&!terrace(c.id)&&c.zone==null&&!isStreet(c.id)&&!['pasture','wall','port','quarry','gold','garden','monument'].includes(c.id)
+export const canArch=c=>c&&c.id!=='span'&&!terrace(c.id)&&c.zone==null&&!isStreet(c.id)&&!['pasture','wall','port','marina','quarry','gold','garden','monument'].includes(c.id)
 // A university enclosing a court keeps its perimeter, including bays
 // already fitted with a porch. Only the explicit tool may drill another.
 function closedWing(grid,cells,i){
@@ -130,7 +137,7 @@ export function passage(grid,cells,i){
  }
  return best?.path
 }
-export function build(g,c,i,id,vertical=false,grid,edge){
+export function build(g,c,i,id,vertical=false,grid,edge,part=0){
  const line=grid&&isLine(id)
  const plan=line?planEdge(grid,c.cells,edge,id):null
  if(plan?.error)return plan.error
@@ -173,6 +180,14 @@ export function build(g,c,i,id,vertical=false,grid,edge){
    if(parts.length){eraseEdge(c.cells,parts[0],prev.id);return ''}
   }
   const tunnel=passage(grid,c.cells,i)
+  if(prev.id==='fortress'||prev.id==='wall'||tunnel){
+   const draft={...c.cells}
+   if(tunnel){for(const [j,porch] of tunnel)draft[j]={...draft[j],porch}}
+   else if(prev.h===clearance(prev)+1)delete draft[i]
+   else draft[i]={...prev,h:prev.h-1}
+   const {error}=garrison(draft)
+   if(error)return error
+  }
   if(tunnel){
    for(const [j,axis] of tunnel)c.cells[j].porch=axis
    c.pop=Math.min(c.pop,capacity(g,c))
@@ -181,9 +196,11 @@ export function build(g,c,i,id,vertical=false,grid,edge){
   if(prev.mate!=null)delete c.cells[prev.mate]
   if(prev.homes&&!--prev.homes)delete prev.homes
   if(--prev.h===clearance(prev))delete c.cells[i]
+  else if(prev.parts)prev.parts=prev.parts.slice(0,prev.h)
   c.pop=Math.min(c.pop,capacity(g,c))
   return ''
  }
+ if(id==='marina')return 'Choisis deux points pour le port de plaisance.'
  if(prev&&(terrace(id)||id==='pasture'))return "Emplacement occupé"
  if(prev?.zone!=null||id==='monument')return 'Emprise réservée'
  const lots=line?[]:footprint(i,id,vertical)
@@ -216,6 +233,7 @@ export function build(g,c,i,id,vertical=false,grid,edge){
   for(const j of lots)c.cells[j]={id,h:1,vertical,mate:lots.find(k=>k!==j)}
  }else if(upstairs){prev.h++;prev.homes=(prev.homes??0)+1}
  else c.cells[i]={...prev,...dock,id,h:(prev?.h||0)+1}
+ if(id==='fortress')c.cells[i].parts=[...(prev?.parts??Array(prev?.h??0).fill(0)),part]
  return ''
 }
 export function validate(g){
@@ -296,7 +314,7 @@ export function quoteLine(g,c,id,plan,commit=false){
  const cost=unit.map(v=>v*(plan.count||0))
  const stock=c.stock??g.stock
  const k=cost.findIndex((n,j)=>n>stock[j])
- const error=plan.error||reason(g,c,id)||(k<0?'':'Il manque '+(cost[k]-stock[k])+' de '+keys[k].toLowerCase())
+ const error=plan.error||(id==='wall'&&garrison({...c.cells,...plan.patch}).error)||reason(g,c,id)||(k<0?'':'Il manque '+(cost[k]-stock[k])+' de '+keys[k].toLowerCase())
  if(commit&&!error){
   cost.forEach((v,j)=>stock[j]-=v)
   Object.assign(c.cells,plan.patch)

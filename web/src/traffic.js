@@ -1,3 +1,6 @@
+import {trafficSpace,clearWheels,doorClearance} from './rightOfWay.js'
+import {manors,units} from './households.js'
+import {guards} from './defence.js'
 import {urbanPlan,attendance} from './urban.js'
 import TinyQueue from 'tinyqueue'
 import {pastures,pastureYield} from './pastures.js'
@@ -5,7 +8,7 @@ import {portionsPerLot,kitchenDemand} from './provisions.js'
 import {groundRoute,smooth,footPace} from './footpaths.js'
 import {jobTable as jobs} from './society.js'
 import {portOf,approach} from './ports.js'
-import {shops,residences,isResidence,usableFloors} from './commerce.js'
+import {shops,isResidence,usableFloors} from './commerce.js'
 import {benchAt} from './squares.js'
 import {terrace} from './roadside.js'
 import {bikeRoad,isStreet,streetDoor} from './streets.js'
@@ -250,20 +253,21 @@ export function trafficPlan(c,grid,game,gates=[],urban=urbanPlan(c,grid,game.day
   const id=component.get(i),old=depots.get(id)
   if(old==null||distance(i)<distance(old))depots.set(id,i)
  }
+ const groups=manors(c,grid)
  const depot=[...depots.values()].sort((a,b)=>distance(a)-distance(b))[0]
  for(const [key,cell] of Object.entries(c.cells)){
   const i=+key,{id,h,zone}=cell
   if(id==='pasture'||id==='span'||isStreet(id)||id==='wall'||zone!=null&&zone!==i)continue
-  const z=c.zones?.[zone],doors=entrances(z?.lots??[i])
+  const z=c.zones?.[zone],doors=entrances(groups.get(i)??z?.lots??[i])
   const p={i,id,doors,slots:0}
-  if(residences(cell))homes.push({...p,slots:game.rules.housing*residences(cell)})
+  if(units(cell,i,groups))homes.push({...p,slots:game.rules.housing*units(cell,i,groups)})
   if(terrace(id)){visits.push(p);continue}
   if(isResidence(id)||!usableFloors(cell))continue
   if(!game.catalog[id]?.enabled)continue
   const building=z&&z.done<z.days
-  p.slots=z?Math.min(16,Math.ceil(Math.sqrt(z.lots.length))*(building?2:1)):(shops[id]?.jobs??jobs[id]??1)*usableFloors(cell)
+  p.slots=id==='fortress'?guards(cell):z?Math.min(16,Math.ceil(Math.sqrt(z.lots.length))*(building?2:1)):(shops[id]?.jobs??jobs[id]??1)*usableFloors(cell)
   if(building){p.due=instalment(z);sites.push(p)}
-  else if(shops[id]||['school','library','college','garden','monument'].includes(id))visits.push(p)
+  else if(shops[id]||['school','library','college','garden','monument','marina'].includes(id))visits.push(p)
   if(id==='market'||id==='grocer')markets.push(p)
   const output=game.catalog[id]?.yielding
   if(output&&output[1])suppliers.push({...p,good:output[0],qty:Math.round(output[1]*usableFloors(cell)*game.rates[c.site.region][output[0]])})
@@ -345,7 +349,9 @@ export function trafficPlan(c,grid,game,gates=[],urban=urbanPlan(c,grid,game.day
   const gate=from.gate||to.gate
   const crossing=gate?times[from.gate?from.outside.length:points.length-to.outside.length-1]/times.at(-1)*duration:0
   const start=Math.max(0,Math.min(cycle-duration,atHour(hour)-crossing))
-  trips.push({path,points,lengths,elevated,sidewalk,times:bike?times:null,length,start,duration,person,cargo,vehicle,door:to,origin:from.i,...(gate?{gate:gate.b,sea:!!gate.water,inbound:!!from.gate,crossing}:null)})
+  const trip={path,points,lengths,elevated,sidewalk,times:bike?times:null,length,start,duration,person,cargo,vehicle,door:to,origin:from.i,...(gate?{gate:gate.b,sea:!!gate.water,inbound:!!from.gate,crossing}:null)}
+  if(vehicle)trip.clearance=doorClearance(trip,from,to)
+  trips.push(trip)
 
  }
  // Off-road journeys over open ground, at a slower pace. Each route is
@@ -434,11 +440,11 @@ export function trafficPlan(c,grid,game,gates=[],urban=urbanPlan(c,grid,game.day
  // Notable families live in manors and castles. They do not commute: they
  // stroll to prestige houses, cafés, gardens and the university, which
  // fills the richer streets through the day. More when their demand is met.
- const fine=visits.filter(v=>shops[v.id]?.prestige||['college','garden','monument','cafe','restaurant'].includes(v.id))
+ const fine=visits.filter(v=>shops[v.id]?.prestige||['college','garden','monument','cafe','restaurant','marina'].includes(v.id))
  for(const home of homes){
   const seat=({manor:1,castle:2})[c.cells[home.i]?.id]
   if(!seat||!fine.length)continue
-  const families=seat*usableFloors(c.cells[home.i])*2
+  const families=seat*units(c.cells[home.i],home.i,groups)*2
   for(let f=0;f<families;f++){
    const id=300000+home.i*16+f
    for(const [net,from] of home.doors){
@@ -826,9 +832,9 @@ export function trafficPlan(c,grid,game,gates=[],urban=urbanPlan(c,grid,game.day
 }
 
 // Linear distance along a polyline with a short look-ahead to soften turns.
-export function position(trip,time){
+export function position(trip,time,distance){
  const elapsed=time-trip.start,{rest,cargo,person,length,lengths,points}=trip
- if(elapsed<0||elapsed>=trip.duration)return null
+ if(distance==null&&(elapsed<0||elapsed>=trip.duration))return null
  const pause=rest?Math.max(0,Math.min(rest.duration,elapsed-rest.at)):0
  const t=trip.boat?Math.min(1,Math.max(0,(elapsed-(trip.inbound?0:trip.moored))/(trip.duration-trip.moored)))
   :(elapsed-pause)/(trip.duration-(rest?.duration??0))
@@ -841,6 +847,7 @@ export function position(trip,time){
   while(hi-lo>1){const mid=(lo+hi)>>1;if(times[mid]<u)lo=mid;else hi=mid}
   s=lengths[lo]+(lengths[hi]-lengths[lo])*(u-times[lo])/(times[hi]-times[lo]||1)
  }
+ if(distance!=null)s=distance
  function point(d){
   let lo=0,hi=points.length-1
   while(hi-lo>1){const mid=(lo+hi)>>1;if(lengths[mid]<d)lo=mid;else hi=mid}
@@ -848,9 +855,10 @@ export function position(trip,time){
   return {x:a.x+(b.x-a.x)*f,z:a.z+(b.z-a.z)*f,deck:a.deck!=null&&b.deck!=null?a.deck+(b.deck-a.deck)*f:undefined}
  }
  const reach=Math.min(length*.28,trip.sidewalk?.095:cargo?.33:.23)
- const a=point(Math.max(0,s-reach)),b=point(Math.min(length,s+reach)),p=point(s)
+ const d=trip.clearance?trip.clearance.start+s*trip.clearance.span:s
+ const a=point(Math.max(0,d-reach)),b=point(Math.min(length,d+reach)),p=point(d)
  let yaw=Math.atan2(b.x-a.x,b.z-a.z),sit=0
- const lane=(trip.boat||trip.sidewalk?0:trip.vehicle&&trip.vehicle!=='cart'?.132:cargo?.072:(.162+.102*(hash(person+143)-.5)))*Math.min(1,s/.42,(length-s)/.42)
+ const lane=(trip.boat||trip.sidewalk?0:trip.vehicle==='cart'?.156:trip.vehicle?.132:cargo?.09:(.162+.102*(hash(person+143)-.5)))*Math.min(1,d/.42,(length-d)/.42)
  let x=(p.x*2+a.x+b.x)*.25+Math.cos(yaw)*lane,z=(p.z*2+a.z+b.z)*.25-Math.sin(yaw)*lane
  if(trip.boat&&(t===0||t===1)){x=p.x;z=p.z}
  if(rest){
@@ -868,7 +876,8 @@ export function position(trip,time){
 // Stable steering in street coordinates. A walker keeps the chosen side
 // of a pass until clear, brakes early in a queue and returns gradually.
 // Only the bounded on-screen group participates in avoidance.
-export function separate(actors,scale=1,memory,time=0){
+export function separate(actors,scale=1,memory,time=0,sample){
+ const space=trafficSpace(actors,scale,memory,time,position,sample)
  const apart=(a,b)=>Math.abs((a.height??0)-(b.height??0))>.28
  const bins=new Map()
  const key=(x,z)=>Math.floor(x*1.6)+4096*Math.floor(z*1.6)
@@ -879,7 +888,8 @@ export function separate(actors,scale=1,memory,time=0){
  }
  for(const a of actors){
   const {p,trip}=a
-  const old=memory?.get(trip),dt=old?time-old.time:Infinity
+  if(a.hidden)continue
+  const old=a.box?null:memory?.get(trip),dt=old?time-old.time:Infinity
   a.old=dt>=0&&dt<.4?old:null
   if(a.old&&dt===0){Object.assign(p,old.p);continue}
   a.dt=Math.min(.08,dt)
@@ -900,6 +910,7 @@ export function separate(actors,scale=1,memory,time=0){
   if(u==null)continue
   const {x,z}=p,k=key(x,z)
   let shift=0,wait=0,side=old?.side||0,pressure=0
+  if(a.box)continue
   if(!trip.cargo&&p.sit<.05){
    for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){
     const bucket=bins.get(k+i+4096*j)
@@ -925,8 +936,7 @@ export function separate(actors,scale=1,memory,time=0){
      // Pass slower walkers on the inside of our lane. Yield to
      // crossing traffic and move away from the horses at the centre.
      if(!side)side=following?-1:Math.abs(miss)>.02?-Math.sign(miss):1
-     shift=side*Math.min(trip.vehicle?.09:.192,Math.max(.03,radius+side*miss+.024))*f
-     if(trip.vehicle&&following&&along>0)wait=Math.max(wait,.14*f)
+     shift=side*Math.min(.192,Math.max(.03,radius+side*miss+.024))*f
      if(Math.abs(parallel)<.82&&along>0)wait=Math.max(wait,.085*f)
     }
    }
@@ -960,7 +970,7 @@ export function separate(actors,scale=1,memory,time=0){
  const contacts=[],nearby=bins,diameter=.105*scale
  nearby.clear()
  for(const a of actors){
-  if(a.u==null||a.trip.cargo)continue
+  if(a.u==null||a.box)continue
   const {x,z}=a.p,k=key(x,z)
   for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){
    const group=nearby.get(k+i+4096*j)
@@ -985,14 +995,17 @@ export function separate(actors,scale=1,memory,time=0){
   push(a,dx*step*a.weight,dz*step*a.weight)
   push(b,-dx*step*b.weight,-dz*step*b.weight)
  }
- for(const {p,trip,old,dt,side,wait,shift,u} of actors){
+ for(const a of actors){
+  if(a.box||a.hidden)continue
+  if(space)clearWheels(a,space,scale)
+  const {p,trip,old,dt,side,wait,shift,u}=a
   if(u==null)continue
   if(old){
    const dx=p.x-old.p.x,dz=p.z-old.p.z,len=Math.hypot(dx,dz)
    const angle=p.sit||len<.00015?p.yaw:Math.atan2(dx,dz)
    const turn=angle-old.p.yaw
    p.yaw=old.p.yaw+Math.atan2(Math.sin(turn),Math.cos(turn))*(1-Math.exp(-dt*10))
-   p.stride=old.p.stride+Math.min(len,dt*(trip.vehicle?.95:trip.cargo?.58:.362))*(1-p.sit)
+   p.stride=old.p.stride+Math.min(len,dt*.362)*(1-p.sit)
   }else p.stride=p.s??0
   memory?.set(trip,{p,side,wait,shift,time})
  }

@@ -47,13 +47,15 @@ function landing(grid,cells,lot,ux,uz){
 }
 
 export const elevatedRoad=id=>isStreet(id)&&!waterfront(id)
-export function overpass(c,grid,a,b,id,span,sample,{bridgeGrade=25,stoneLimit=13}={}){
+export function overpass(c,grid,a,b,id,span,sample,{bridgeGrade=25,stoneLimit=13,greenway=false}={}){
  const dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz)
  if(len<2||!a.open||!b.open)return {error:'Choisis deux appuis libres et plus éloignés.'}
  if(len*S>span)return {error:'Portée maximale · '+span+' m'}
  const run=chord(grid,a,b)
  if(run.at(-1)?.lot!==b)return {error:'Tracé hors du territoire.'}
- const n=Math.ceil(len*4),step=len/n,grade=bridgeGrade/100,width=id==='boulevard'?1.36:id==='path'?.72:id==='pedestrian'?.56:1
+ const n=Math.ceil(len*4),step=len/n,grade=bridgeGrade/100,width=id==='boulevard'?(greenway?2:1.36):id==='path'?.72:id==='pedestrian'?.56:1
+ // Centre a green boulevard over the shared boundary of two rows.
+ // Prefer the side already carrying a boulevard at either landing.
  const points=[],patch={},fly='p'+a.i+'-'+b.i
  const ends=new Set([a.i,b.i])
  const nearby=new Set()
@@ -69,9 +71,24 @@ export function overpass(c,grid,a,b,id,span,sample,{bridgeGrade=25,stoneLimit=13
  const error='Allonge les rampes · pente maximale '+bridgeGrade+' %'
  for(const {lot} of run){
   const old=c.cells[lot.i]
-  if(old&&(!elevatedRoad(old.id)||old.fly)||c.field.water[lot.r])return {error:'Passage occupé ou sur l’eau.'}
+  if(old&&(!elevatedRoad(old.id)||old.fly)||!greenway&&c.field.water[lot.r])return {error:'Passage occupé ou sur l’eau.'}
   const base=id==='boulevard'?'roman':id
   patch[lot.i]={...(old??{id:ends.has(lot.i)?base:'span',h:1,vertical:Math.abs(dz)>Math.abs(dx)}),fly,added:!old}
+ }
+ let start=a,end=b
+ if(greenway){
+  const sideLot=(l,s)=>l.neighbors.map(i=>grid.lots[i]).find(p=>p?.open&&
+   s*((p.z-l.z)*dx-(p.x-l.x)*dz)>.69*len&&(!c.cells[p.i]||elevatedRoad(c.cells[p.i].id)&&!c.cells[p.i].fly))
+  const pairs=[1,-1].map(s=>[sideLot(a,s),sideLot(b,s)]).filter(row=>row.every(Boolean))
+  const score=row=>row.reduce((n,p)=>n+Number(c.cells[p.i]?.id==='boulevard'),0)
+  if(!pairs.length)return {error:'Il faut deux cases libres à chaque extrémité.'}
+  const [u,v]=pairs.sort((x,y)=>score(y)-score(x))[0]
+  const mid=(p,q)=>({x:(p.x+q.x)/2,z:(p.z+q.z)/2})
+  start=mid(a,u);end=mid(b,v)
+  for(const l of [a,u,b,v]){
+   ends.add(l.i)
+   patch[l.i]={...(c.cells[l.i]??{id:'cycleway',h:1}),fly,added:!c.cells[l.i]}
+  }
  }
  const left=landing(grid,c.cells,a,dx/len,dz/len),right=landing(grid,c.cells,b,-dx/len,-dz/len)
  const reach=Math.min(2.2,len*.45)
@@ -79,21 +96,23 @@ export function overpass(c,grid,a,b,id,span,sample,{bridgeGrade=25,stoneLimit=13
  // Sample both edges too, including at very oblique crossings.
  for(let k=0;k<=n;k++){
   const offset=left*inset(k*step)-right*inset((n-k)*step)
-  const x=a.x+dx*k/n-offset*dz/len,z=a.z+dz*k/n+offset*dx/len
+  const x=start.x+(end.x-start.x)*k/n-offset*dz/len,z=start.z+(end.z-start.z)*k/n+offset*dx/len
   let floor=sample(x,z),under=false
-  for(const side of [-.49,0,.49]){
+  for(const side of greenway?[-.49,-.25,0,.25,.49]:[-.49,0,.49]){
    const u=x-side*width*dz/len,v=z+side*width*dx/len
    const i=nearest(u,v),old=c.cells[i]
    if(old&&(!elevatedRoad(old.id)||old.fly))return {error:'Le tablier touche une construction.'}
+   if(greenway&&i>=0&&!patch[i]&&Math.abs(side)===.25)
+    patch[i]={...(old??{id:'span',h:1}),fly,added:!old}
    if(!ends.has(i)&&old)under=true
    if(k&&k<n)floor=Math.max(floor,sample(u,v))
   }
   const ramp=Math.min(k,n-k)*step
-  points.push({x,z,deck:floor+(under?.43:.10*ease(ramp/2.6)),under})
+  points.push({x,z,deck:floor+(under?.43:(greenway?.28:.10)*ease(ramp/2.6)),under})
  }
  if(!smoothProfile(points,grade))return {error}
  const kind=len<=stoneLimit?'stone':'wood'
- const deck={points,id,width,kind,a:a.i,b:b.i}
+ const deck={points,id:greenway?'cycleway':id,width,kind,a:a.i,b:b.i}
  patch[a.i].over=deck
  patch[b.i].back=a.i
  return {deck,patch,kind,count:Math.ceil(len)}
@@ -108,7 +127,7 @@ export function drawOverpass({points,width,id,kind,covered},sample,put){
   const a=points[Math.max(0,k-1)],b=points[Math.min(n,k+1)]
   const d=Math.hypot(b.x-a.x,b.z-a.z),u=(b.x-a.x)/d,v=(b.z-a.z)/d
   const fade=ease(Math.min(k,n-k)/Math.min(5,n/2))
-  const half=id==='cycleway'?.48+(width/2-.48)*fade:width/2
+  const half=id==='cycleway'&&width<2?.48+(width/2-.48)*fade:width/2
   return (offset,h=0)=>{
    const x=p.x-offset*v*half,z=p.z+offset*u*half
    const y=p.deck+(1-fade)*(sample(x,z)-sample(p.x,p.z))

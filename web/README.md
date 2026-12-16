@@ -6,6 +6,12 @@ La connexion réseau est nécessaire pour MapTiler. Le style fourni doit exposer
 
 ## Première partie
 
+Choisir un lieu sur le globe, puis confirmer le nom du camp.
+
+**Jour suivant** fait avancer tous les camps ensemble. Le joueur peut bâtir aussi longtemps qu’il le souhaite avant de le sélectionner. L’horloge des promeneurs ne change pas le jour de la simulation.
+
+Sur téléphone, déplacer la vue avec un doigt et utiliser deux doigts pour zoomer et pivoter en mode exploration. Choisir une catégorie en bas pour bâtir. La flèche de navigation replie la palette. Le bouton **•••** donne accès aux réserves, aux réglages, aux statistiques, aux transports et aux outils de caméra.
+
 - Le globe permet de choisir une terre ou d'essayer **Île de Loire**. Les courbes de niveau apparaissent à partir du zoom 11. Le relief 3D s'active en se rapprochant. Les couches modernes du style sont filtrées.
 - Le relevé utilise les altitudes Terrain RGB et les géométries eau, cours d'eau, bois et sols. La grille mesure 12,5 m par case. Le relief est interpolé et adouci, la végétation est générée d'après la couverture et la région. Les arbres individuels, les ressources et la productivité sont simulés. Les données ne permettent pas une implantation à précision cadastrale.
 - Le tracé vise 1 km² utile, hors eau et fortes pentes. La forme octogonale est pondérée selon les pentes et écarts de hauteur. De multiples traversées séparées sur plusieurs coupes indiquent des bras distincts. Le jeu tente alors de relier jusqu'à trois composantes par les traversées courtes disponibles. Le résultat dépend des données et de la portée réglée, certains méandres ou fossés peuvent être mal classés.
@@ -13,7 +19,7 @@ La connexion réseau est nécessaire pour MapTiler. Le style fourni doit exposer
 - Choisir **Gomme** puis cliquer ou glisser avec le bouton gauche pour effacer. Le raccourci **Option + clic gauche** (Alt sous Windows) fonctionne depuis les autres outils. Une suppression ne rembourse pas les matériaux.
 - **⌘ Z** annule le dernier geste, y compris son coût. **⌘ Y** ou **⌘ Maj Z** le rétablit. Utiliser Ctrl sur PC. Le camp conserve les 60 derniers gestes de la journée en mémoire. Changer de camp, recharger la page, avancer le jour, valider une opération dans Routes et poste ou modifier les règles réinitialise cet historique.
 - Construire une maison et une carrière. Passer deux jours pour débloquer la briqueterie. La scierie, la forge et la mine d’or complètent les filières. Chaque camp dispose de réserves locales. Le globe affiche leur total. La capacité augmente avec les maisons et l'école accélère la croissance. La population totale requise pour l'expansion est initialement de 18.
-- **Super admin** est un éditeur local accessible au joueur. La case Libre supprime les prérequis du bâtiment. Modifier séparément ses coûts ou les réserves pour une construction gratuite. Les coefficients régionaux sont des multiplicateurs. Les modifications du terrain concernent les prochaines implantations.
+- **Réglages du jeu** est un éditeur local accessible au joueur. La case Libre supprime les prérequis du bâtiment. Modifier séparément ses coûts ou les réserves pour une construction gratuite. Les coefficients régionaux sont des multiplicateurs. Les modifications du terrain concernent les prochaines implantations.
 - Sauvegarde automatique dans le stockage local de ce navigateur et de cette origine. La taille des cartes limite le nombre de camps au quota du navigateur. En cas de saturation, le jeu prévient. La page /?essai conserve une partie indépendante dans la session de l'onglet.
 
 La version native Godot et ses sauvegardes restent indépendantes. Le prototype web possède ses propres modèles de construction et ne reprend pas encore la galerie des quinze plans.
@@ -103,7 +109,7 @@ Les voiles tendues ombragent les angles des cours. Des guirlandes ou des drapeau
 **Atelier → Heure de pointe** montre un quartier de 36 habitants. Cliquer sur l’heure pour passer au créneau suivant ou sur le bouton de pause pour arrêter les déplacements. La journée animée de 6 h à 22 h se répète en trois minutes. La production, les chantiers et les livraisons interurbaines gardent leur calendrier de jeu. Rejouer les trajets ne change aucun stock.
 
 - Dans un camp, placer maisons et lieux de travail au bord d’un même réseau de rues. Chaque habitant reçoit un foyer selon les capacités disponibles et un emploi s’il existe un poste accessible. Les premiers colons peuvent partir du centre. Les départs du matin sont échelonnés, certains travailleurs font une sortie à midi et les retours se font en fin de journée.
-- Les charrettes transportent les volumes prévus par la production locale vers les chantiers, les marchés ou les dépôts. Les envois entre camps génèrent des trajets le jour du départ et de la livraison. Une rue coupée modifie les itinéraires et les affectations. L’accès routier et l’emploi n’imposent pas de pénalité à la production.
+- Les charrettes transportent les volumes prévus par la production locale vers les chantiers, les marchés ou les dépôts. Les envois entre camps génèrent des trajets le jour du départ et de la livraison. Les véhicules peuvent faire la queue et attendre aux croisements. Après six secondes de blocage, le trajet peut disparaître de l’animation sans modifier les livraisons ni les flux. Une rue coupée modifie les itinéraires et les affectations. L’accès routier et l’emploi n’imposent pas de pénalité à la production.
 - **Flux** colore la chaussée selon la fréquentation cumulée sur la journée. Une charrette compte pour deux passages à pied dans la couleur. L’échelle s’adapte à la rue la plus fréquentée, avec un minimum de six passages. Survoler une rue affiche les deux comptages séparés. Survoler une maison permet de voir les emplois de ses habitants.
 
 [Voir les déplacements](../captures/web/circulation.jpg) · [Voir la carte des flux](../captures/web/flux.jpg)
@@ -126,7 +132,7 @@ Les universités attirent des étudiants, les monuments et les établissements d
 
 Chaque emploi demande un logement. Les lieux de travail créent la demande, les colons, maisons, manoirs et châteaux forment l’offre. S’il manque des places, des abris de fortune (tipis, huttes de terre, bâches, feux de camp et vagabonds) apparaissent sur les terrains libres autour des lieux de travail, en proportion de leurs emplois, à cinq cases au plus et dans la limite de 36 abris par camp. Ils n’empêchent pas de construire. Bâtir des maisons les fait disparaître.
 
-L’université et les commerces de prestige attirent des familles de notables qui demandent des manoirs et des châteaux (un par étage de manoir, deux par étage de château). Une fois logés, les notables en haut-de-forme ou à ombrelle se promènent vers les commerces de prestige, les cafés, les jardins et l’université, ce qui anime les quartiers riches.
+L’université et les commerces de prestige attirent des familles de notables qui demandent des manoirs et des châteaux (une famille par manoir, ailes comprises, et deux par niveau habitable de chaque case de château). Une fois logés, les notables en haut-de-forme ou à ombrelle se promènent vers les commerces de prestige, les cafés, les jardins et l’université, ce qui anime les quartiers riches.
 
 **Stats**, dans la barre du camp ou dans la liste des camps du globe, résume tous les camps (habitants, logements, emplois, sans-logis, notables, production) puis détaille l’offre et la demande du camp actif.
 
@@ -142,7 +148,7 @@ Les limites sont simplifiées et les petites entailles refermées. Les enclaves 
 
 ## Voirie et quartiers
 
-Dans **Voirie**, sélectionner **Boulevard** ou **Mur**. Cliquer sur un coin de la grille pour poser A. Déplacer la souris vers B pour voir le tracé translucide et son coût, puis cliquer pour construire. Le tracé cherche une suite de bords libres et réutilise les tronçons existants sans les facturer. Si la voie est bloquée ou les matériaux insuffisants, le jeu garde le point de départ et ne prélève rien. Échap ou un clic droit annule le tracé. Glisser pour déplacer la caméra.
+Dans **Voirie**, sélectionner **Boulevard**. Cliquer sur un coin de la grille pour poser A. Déplacer la souris vers B pour voir le tracé translucide et son coût, puis cliquer pour construire. Le tracé cherche une suite de bords libres et réutilise les tronçons existants sans les facturer. Si la voie est bloquée ou les matériaux insuffisants, le jeu garde le point de départ et ne prélève rien. Échap ou un clic droit annule le tracé. Glisser pour déplacer la caméra.
 
 Les autres voies se dessinent au clic ou en glissant. **Point à point** permet aussi de choisir deux cases, avec détour autour du bâti et réutilisation des croisements. En mode point à point, y compris pour un mur ou un boulevard, maintenir Maj lors du clic final pour repartir du point B. Maj + glisser déplace alors la caméra. Le prix affiché dans la barre est celui d’un tronçon complet. Le super admin permet de l’ajuster. Les chemins des anciennes parties deviennent des chemins de terre et conservent leur prix personnalisé.
 
@@ -160,7 +166,17 @@ Les autres voies se dessinent au clic ou en glissant. **Point à point** permet 
 | Quai | Sur berge | 2 | 4 | 0 |
 | Pont de bois / pierre / double | Rive à rive, ≤ 500 m | 6 / 1 / 2 | 1 / 7 / 13 | 0 |
 
-Le **Mur** suit le trait entre les deux clics, dans n’importe quelle direction, avec un pilier à chaque angle puis tous les 1,4 parcelle. Une enceinte fermée se remplit d’une cour en gravier découpée exactement le long du mur. Le **Quai** relie deux points de la même berge : il longe la rive, se lisse dans les courbes et porte une margelle et des bornes côté eau. Le **Pont** franchit l’eau entre deux rives opposées, dans n’importe quelle direction, dans la limite de la portée réglée par le super admin (500 m par défaut). Trois modèles : **pont de bois** (6 bois, 1 pierre, tablier sur pilotis), **pont de pierre** (1 bois, 7 pierres, arches en plein cintre) et **double pont de pierre** (2 bois, 13 pierres, 1 fer, deux étages d’arcades). Sans route, les habitants marchent quand même sur le terrain, plus lentement : leurs trajets suivent les courbes de niveau, se regroupent sur les passages déjà empruntés et marquent le sol d’une sente d’autant plus claire qu’elle est fréquentée. Ces traces aident à décider où poser les rues. Sa rive d’arrivée peut servir de point de départ à une extension du territoire.
+### Forteresse et remparts
+
+[Voir la forteresse bretonne et le port de plaisance](../captures/web/forteresse-marina.jpg)
+
+Dans **Bâtir → Forteresse**, choisir un module à chaque étage. Une caserne ou un donjon donne un garde. Une chapelle, une galerie ou le vide d’un porche n’en donne aucun. Les gardes sont communs à toutes les forteresses du camp. Les châteaux et manoirs restent résidentiels.
+
+Pour essayer une composition, dessiner une cour de 5 × 4 cases, monter les ailes à deux étages et percer un porche au centre de la façade. Ajouter une galerie sur un côté, une chapelle en face de l’entrée et des donjons de trois et quatre étages aux angles. Le plan **Forteresse** de l’atelier permet de comparer les styles régionaux.
+
+Dans **Voirie → Mur**, choisir **Mur fortifié**. Chaque tronçon continu reçoit une première tourelle puis une autre toutes les quinze cases. Un garde fait sa ronde par tourelle. Maintenir Maj au second clic pour prolonger le tracé. Le devis indique si la garnison suffit. Le jeu protège aussi les postes occupés lors du retrait d’un étage ou du percement d’un porche.
+
+Le **Mur simple** suit le trait entre les deux clics, dans n’importe quelle direction, avec un pilier à chaque angle puis tous les 1,4 parcelle. Une enceinte fermée se remplit d’une cour en gravier découpée exactement le long du mur. Le **Quai** relie deux points de la même berge : il longe la rive, se lisse dans les courbes et porte une margelle et des bornes côté eau. Le **Pont** franchit l’eau entre deux rives opposées, dans n’importe quelle direction, dans la limite de la portée réglée par le super admin (500 m par défaut). Trois modèles : **pont de bois** (6 bois, 1 pierre, tablier sur pilotis), **pont de pierre** (1 bois, 7 pierres, arches en plein cintre) et **double pont de pierre** (2 bois, 13 pierres, 1 fer, deux étages d’arcades). Sans route, les habitants marchent quand même sur le terrain, plus lentement : leurs trajets suivent les courbes de niveau, se regroupent sur les passages déjà empruntés et marquent le sol d’une sente d’autant plus claire qu’elle est fréquentée. Ces traces aident à décider où poser les rues. Sa rive d’arrivée peut servir de point de départ à une extension du territoire.
 
 [Voir le pont](../captures/web/pont.jpg) · [bois](../captures/web/pont-bois.jpg) · [pierre](../captures/web/pont-pierre.jpg) · [double](../captures/web/pont-double.jpg) · [sentes](../captures/web/sentiers.jpg) · [chemin naturel](../captures/web/chemin-naturel.jpg) · [le quai](../captures/web/quai.jpg) · [l’enceinte](../captures/web/enceinte.jpg)
 
@@ -207,7 +223,9 @@ Chaque bâtiment est mis en cache avec son voisinage immédiat. Une construction
 ## Carrière et navigation
 
 - **R** sélectionne la carrière dès le premier jour. Le coût initial est de 8 bois. Survoler une parcelle libre pour voir le bâtiment avant de cliquer.
-- Dans **Bâtir → Port**, la caméra vise une rive disponible. Le premier quai coûte 14 bois et 10 pierres par défaut. Il suffit d’une eau libre devant la parcelle menant, à cinq cellules au plus, à un chenal qui atteint le bord du terrain étudié : un bras étroit ou une berge peu profonde conviennent.
+- Dans **Bâtir → Port de plaisance**, cliquer près de la rive puis sur l’eau. La pierre laisse place à un ponton en bois. Chaque ensemble de pontons reçoit un phare dont la hauteur suit la longueur du quai. Le modèle breton porte des bandes noires et blanches. Les manoirs et châteaux déterminent le nombre de familles de plaisanciers. Leur surface habitable et les banques, bijouteries et études de notaire permettent de passer des voiliers aux catamarans puis aux yachts, dans la limite des places disponibles. Sans famille notable, les pontons restent vides.
+- Pour **Port**, **Port de plaisance** ou **Quai**, basculer de **Grille** à **Libre** pour choisir les deux points exacts. On peut prolonger une digue depuis une construction du même type. Le port marchand garde deux halls au maximum. Leurs hauteurs et celle du phare suivent la capacité cumulée.
+- Dans **Bâtir → Port** en mode grille, la caméra vise une rive disponible. Le premier quai coûte 14 bois et 10 pierres par défaut. Il suffit d’une eau libre devant la parcelle menant, à cinq cellules au plus, à un chenal qui atteint le bord du terrain étudié : un bras étroit ou une berge peu profonde conviennent.
 - Poser une rue contre chaque port et la prolonger vers les halles, les logements et les ateliers. Dans **Routes, ports et poste → Port**, choisir le deuxième camp et ouvrir la ligne. Les envois manuels peuvent inclure douze visiteurs disponibles par niveau, dans la limite de la capacité restante. Les échanges automatiques démarrent au jour suivant.
 - Le bouton ⚓ de la destination montre les mouvements du jour. Les voyageurs rentrent chez eux. Les réserves sont débitées au départ et créditées à l’arrivée, même si la ligne ferme en chemin. Les animations rejouent les événements de la journée sans modifier les stocks.
 - Ouvrir la ligne cherche un chenal continu sur les tuiles d’eau MapTiler : mers, lacs et fleuves. Le relevé est plus fin (1024 pixels) et le lissage ne garde un point que s’il reste sur l’eau, si bien qu’une ligne fluviale suit les méandres sans couper les boucles. Les lignes déjà ouvertes sont recalculées une fois en arrière-plan. Le tracé reste au milieu du lit, franchit une langue de terre de quelques pixels (écluse ou pont absents des données) et refuse un isthme large. Il est ensuite lissé en courbes et dessiné en pointillés sur le globe. Le délai suit cette distance navigable, à 60 km par jour.
@@ -230,6 +248,8 @@ Chaque bâtiment est mis en cache avec son voisinage immédiat. Une construction
 
 [Jouer sur Cloudflare](https://mapzero.etiennepichotdamon.workers.dev/)
 
+La simulation et les sauvegardes fonctionnent dans le navigateur. Reprendre un camp déjà enregistré charge la scène locale sans initialiser l’atlas. Le globe, les relevés et certains trajets entre camps nécessitent MapTiler. Sur Cloudflare, publier également le fichier _headers de dist pour activer le cache des fichiers à nom versionné. Vérifier les origines autorisées et les limites du compte MapTiler avant l’ouverture au public.
+
 L’anglais est sélectionné à la première visite. Dans ⚙, choisir Français ou English. Le changement enregistre la partie puis recharge la page. Le stockage local du navigateur est propre à chaque origine, profil et appareil. Les parties de localhost restent donc séparées des parties en ligne.
 
 Le menu ⚙ permet de télécharger le jeu sauvegardé en JSON. Au retour au globe, choisir **Exporter et quitter** pour télécharger une copie. La fermeture directe de l’onglet utilise l’alerte standard du navigateur lorsque des changements restent à exporter. Le fichier contient la simulation et ses terrains. La caméra et la langue restent des préférences locales. Le jeu ne propose pas d’import de fichier.
@@ -240,7 +260,7 @@ Pour publier une mise à jour depuis le dossier web avec le CLI Cloudflare conne
 
 Dans **Accès**, choisir un quartier pour le cadrer ou l’événement du jour pour trouver ses étals. Le programme suit une semaine et dépend des lieux présents. Les cartes Habitat, Commerces, Tourisme et Centralité affichent une estimation locale sur 100. Survoler une rue pour consulter ses passages et son heure de pointe. L’horloge anime une journée, le bouton Jour suivant fait avancer les stocks, les fêtes et l’usure des sentiers.
 
-Dans **Voirie**, choisir un profil puis cliquer sur un tronçon existant pour le modifier. La piste cyclable occupe une case et le boulevard cyclable deux cases, de part et d’autre du tracé. Pour une passerelle couverte, choisir Rue piétonne, Galerie couverte, puis Pont. Les escaliers épousent les pentes sèches admissibles. Pour transformer un sentier, sélectionner le chemin de terre puis Aménager le chemin.
+Dans **Voirie**, choisir un profil puis cliquer sur un tronçon existant pour le modifier. La piste cyclable occupe une case et le boulevard cyclable deux cases, de part et d’autre du tracé, y compris sur les rampes du pont cyclable. Pour une passerelle couverte, choisir Rue piétonne, Galerie couverte, puis Pont. Les escaliers épousent les pentes sèches admissibles. Pour transformer un sentier, sélectionner le chemin de terre puis Aménager le chemin.
 
 Les arrivées extérieures utilisent le port. Les escales apportent quelques matériaux manquants, des vivres et jusqu’à huit touristes selon les attractions. Les arrivées maritimes des camps du joueur sont prioritaires. Les destinations terrestres correspondent à des camps réellement fondés.
 
@@ -248,3 +268,25 @@ Les arrivées extérieures utilisent le port. Les escales apportent quelques mat
 Le panneau **Vie des quartiers** propose jusqu’à trois actions compatibles avec les réserves et les emplacements disponibles. Un clic sélectionne l’outil et éclaire les parcelles possibles. La construction ou la suppression demande un clic sur la carte. Échap annule la sélection.
 
 Les stocks affichent la variation nette du dernier changement de jour. Survoler une ressource pour distinguer production, échanges, chantiers et exports. Avant le premier bilan, seule la production brute est affichée. Les ventes hors territoire de bois, de pierre, de briques et de fer sont limitées au cinquième de la production supplémentaire disponible, arrondi vers le bas.
+
+## Terrain généré et météo
+
+**Explorer des régions → Jouer sans carte** ouvre le générateur. Ajouter `?local` à l’adresse pour démarrer directement sans charger MapLibre ni contacter MapTiler. Un échec de chargement du globe ou un refus HTTP 401, 402, 403 ou 429 des données cartographiques propose aussi ce mode. **Revenir au globe** réessaie la carte.
+
+Chaque code du catalogue géographique donne un point de référence pour le climat et le style architectural. La géographie est fictive. Choisir une plaine, des collines ou des hauts plateaux, puis l’intérieur des terres, la côte ou une baie. Les camps générés restent accessibles dans la liste des camps. Ils peuvent grandir sur leur terrain mais ne figurent pas sur le globe et ne créent pas de liaisons géographiques. Après modification de `public/regions.json`, régénérer l’index compact avec `node scripts/local-regions.mjs`.
+
+Dans **Météo**, **Brume lointaine** règle le voile à distance. La case **Brouillard** ajoute des nappes de 1 à 15 m avec tous les temps. Elles sont plus légères en ville et se prolongent en mer.
+
+**Voir l’horizon** incline la caméra. **Aurores boréales** le fait automatiquement et rétablit l’inclinaison précédente à la sortie si elle est restée inchangée. Par mauvais temps, dézoomer fait apparaître les nuages. En mode **Orage**, la foudre vise les points hauts du paysage et les toits. Le réglage système de réduction des animations désactive les éclairs.
+
+Monter **Sons d’ambiance** dans **Météo** pour entendre les vagues, les passants, les sabots et les échoppes autour du centre de la vue. Le volume démarre à zéro. Les sons sont synthétisés localement. Dézoomer les atténue.
+
+## Statistiques et retours des joueurs
+
+Les envois sont désactivés par défaut. Dans **⚙**, les joueurs peuvent copier leur signalement ou leur suggestion. Pour activer l’intégration ultérieurement, définir `VITE_POSTHOG_TOKEN` avec le jeton public de projet et `VITE_POSTHOG_REGION` avec `eu` ou `us` dans `.env.local`, puis recompiler. Toute variable Vite est publique. Ne jamais y placer de clé personnelle.
+
+Une fois configuré, l’envoi explicite d’un message crée `bug_reported` ou `feature_requested` avec un identifiant aléatoire indépendant, le texte, la langue et le format d’écran. Ces événements sont à filtrer dans PostHog. Aucun ticket externe n’est ouvert.
+
+Les mesures d’usage nécessitent un accord séparé dans les réglages. Do Not Track, Global Privacy Control et le mode de test `?essai` les désactivent. Un identifiant de navigateur aléatoire permet de comparer les visites après accord. Le retrait de l’accord supprime cet identifiant et les événements en attente. Les mesures sont regroupées par lots de 24 ou 20 secondes, puis lors du masquage de la page. En cas de panne, les mesures sont abandonnées. Les formulaires conservent le texte à réessayer.
+
+Suivre la progression avec `game_opened`, `camp_founded`, `first_build` et `day_advanced`. Le premier chantier correspond à la première modification réussie hors suppression de la session. Comparer les résultats de `build_action` par outil en additionnant `count`. Surveiller `save_failed` et comparer `weather_changed` par format d’écran. Les actions antérieures à l’accord ne sont pas enregistrées. Aucun enregistrement de session, nom de camp, courrier, coordonnée ni sauvegarde n’est joint automatiquement. Les envois utilisent directement [l’API par lots de PostHog](https://posthog.com/docs/api/capture).

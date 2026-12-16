@@ -4,7 +4,7 @@ import {isStreet} from './streets.js'
 import {dirs,N,X,Y} from './land.js'
 
 export function buildings(cells,grid){
- const unseen=new Set(Object.keys(cells).map(Number).filter(i=>cells[i].id!=='span'&&!terrace(cells[i].id)&&!isStreet(cells[i].id)&&!['pasture','garden','monument','wall','path','quarry','gold','port'].includes(cells[i].id)))
+ const unseen=new Set(Object.keys(cells).map(Number).filter(i=>cells[i].id!=='span'&&!terrace(cells[i].id)&&!isStreet(cells[i].id)&&!['pasture','garden','monument','wall','path','quarry','gold','port','marina'].includes(cells[i].id)))
  const groups=[]
  for(const i of unseen){
   const group=[i]

@@ -19,10 +19,10 @@ const noise=(x,z,k=1)=>{
 // color: base tint, spread: patch contrast, relief: decorations drawn
 // on free lots (dunes, boulders, scree, mounds, tussocks...).
 export const soils={
- meadow:{name:'Prairie tempérée',color:0x8fa35a,spread:.1,relief:'tufts'},
+ meadow:{name:'Prairie tempérée',color:0x80a35f,spread:.1,relief:'tufts'},
  alpine:{name:'Pelouse alpine',color:0x88a85e,spread:.13,relief:'stones'},
- forestFloor:{name:'Litière forestière',color:0x6f7a45,spread:.12},
- needles:{name:'Tapis d’aiguilles',color:0x6c6a44,spread:.1},
+ forestFloor:{name:'Litière forestière',color:0x60784c,spread:.12},
+ needles:{name:'Tapis d’aiguilles',color:0x627351,spread:.1},
  humus:{name:'Humus tropical',color:0x4f6a33,spread:.12},
  laterite:{name:'Latérite',color:0xa86e45,spread:.14,relief:'mounds'},
  savanna:{name:'Savane herbeuse',color:0xc0a45e,spread:.12,relief:'mounds'},
@@ -36,7 +36,7 @@ export const soils={
  tundra:{name:'Toundra · mousses et lichens',color:0x8c8a5e,spread:.16,relief:'tussocks'},
  snow:{name:'Névé',color:0xf2f4f6,spread:.04,relief:'drifts'},
  scree:{name:'Éboulis',color:0x9b9790,spread:.1,relief:'scree'},
- rossa:{name:'Terra rossa · garrigue',color:0xa98a5a,spread:.14,relief:'stones'},
+ rossa:{name:'Terra rossa · garrigue',color:0x859457,spread:.14,relief:'stones'},
  steppe:{name:'Steppe · lœss',color:0xb7b07a,spread:.1,relief:'tufts'},
  bog:{name:'Tourbière',color:0x6a6a3f,spread:.12,relief:'tussocks'},
  basalt:{name:'Sable volcanique',color:0x4b4643,spread:.1,relief:'outcrops'},
@@ -78,7 +78,7 @@ export const species={
  olive:S('Olivier','olive',0x6f6655,[0x7f8f62,0x8c9a6c],[.45,.7]),
  holmOak:S('Chêne vert','olive',0x4d4033,[0x44582f,0x4d6233],[.6,.9]),
  cork:S('Chêne-liège','olive',0xa45b32,[0x56692f,0x5f7335],[.6,.85]),
- stonePine:S('Pin parasol','umbrella',0x8a5a3a,[0x3f5a2f,0x48632f],[1,1.4],{w:1.25}),
+ stonePine:S('Pin parasol','umbrella',0x885837,[0x325638,0x536626],[.89,1.62],{w:1.25}),
  aleppo:S('Pin d’Alep','pine',0x8a7060,[0x5d7a3e,0x6a8644],[.8,1.15]),
  cypress:S('Cyprès de Provence','column',0x5a4a3a,[0x2d452c,0x33502f],[1.1,1.6],{w:.32}),
  cedar:S('Cèdre du Liban','cedar',0x5b4a3b,[0x3c5637,0x46603e],[1.1,1.5]),
@@ -135,7 +135,7 @@ export const biomes={
  alpine:B('Haute montagne',{soil:'alpine',trees:{mugo:4,arolla:2,larch:1,juniper:1},density:.05,forest:.25,sky:0xcfe0ec,bounce:0xb8bec0,water:0x5d9cb0}),
  boreal:B('Taïga boréale',{soil:'needles',trees:{spruce:6,pine:4,larch:3,downy:3,aspen:2,fir:1},riparian:{downy:3,arcticWillow:1},density:.3,forest:.85,sky:0xc8d6dc,bounce:0x9aa6a2,water:0x3f6f80}),
  tundra:B('Toundra',{soil:'tundra',trees:{dwarfBirch:4,arcticWillow:4,downy:1},density:.12,forest:.3,sky:0xd6e0e6,bounce:0xb0b4ae,water:0x4a7686}),
- mediterranean:B('Garrigue méditerranéenne',{soil:'rossa',trees:{olive:5,holmOak:4,aleppo:3,stonePine:2,cypress:2,cork:1,juniper:1},riparian:{poplar:2,tamarisk:1},density:.16,forest:.6,sky:0xc3dbe6,bounce:0xb8aa8c,water:0x3f8ea6}),
+ mediterranean:B('Garrigue méditerranéenne',{soil:'rossa',trees:{olive:5,holmOak:4,aleppo:3,stonePine:5,cypress:2,cork:1,juniper:1},riparian:{poplar:2,tamarisk:1},density:.16,forest:.6,sky:0xc3dbe6,bounce:0xb8aa8c,water:0x3f8ea6}),
  steppe:B('Steppe',{soil:'steppe',trees:{sagebrush:6,juniper:1,aspen:1,poplar:1},riparian:{poplar:2,willow:1,tamarisk:1},density:.08,forest:.4,sky:0xc9d8de,bounce:0xb4ae90,water:0x4f8a98}),
  coldDesert:B('Désert froid',{soil:'reg',trees:{sagebrush:5,tamarisk:1},riparian:{poplar:2,tamarisk:3},density:.03,forest:.3,sky:0xd4dce0,bounce:0xbcae94,water:0x4f8a98}),
  desert:B('Désert chaud',{soil:'reg',trees:{acacia:3,ghaf:2,creosote:4,tamarisk:1},riparian:{date:6,tamarisk:2},density:.025,forest:.55,sky:0xe4dccb,bounce:0xd2b892,water:0x3c8f9a}),
@@ -242,12 +242,12 @@ export function landscape(camp){
   if(id==='alpine'||alt>line+250)k=alt>line+1000?'snow':s>.55||n>.72?'scree':arid?'steppe':'alpine'
   else if(alt>line-150&&s>.6)k='scree'
   if(g===ICE)k='snow'
-  else if(g===ROCK)k=arid?(n>.5?'hamada':'reg'):alt>line||cold?'scree':id==='island'?'basalt':'hamada'
+  else if(g===ROCK)k=arid?(n>.5?'hamada':'reg'):id==='island'?'basalt':'scree'
   else if(g===SAND)k=coast[i]<=3||id==='island'?'beach':arid||warm?'dune':'beach'
   else if(g===WET)k=tropical.has(base0)&&coast[i]<=4?'mud':arid?'salt':'bog'
   else if(g===FARM)k=arid?'oasis':'fields'
   else if(g===WOOD)k=arid?'oasis':{temperate:'forestFloor',subtropical:'forestFloor',mediterranean:'forestFloor',savanna:'laterite',semiarid:'savanna'}[id]??biome.soil
-  else if(g===GRASS&&!arid&&id!=='alpine')k=id==='tundra'?'tundra':id==='savanna'||id==='semiarid'?'savanna':lush?'humus':'meadow'
+  else if(g===GRASS&&!arid&&id!=='alpine')k=id==='mediterranean'&&n>.42?'rossa':id==='tundra'?'tundra':id==='savanna'||id==='semiarid'?'savanna':lush?'humus':'meadow'
   else if(g===SCRUB)k=arid?'reg':id==='mediterranean'?'rossa':biome.soil
   // Coastal strips, oases along rivers and dry dunes on mapped sand.
   if(k!=='snow'&&coast[i]<=1&&(warm||id==='island')&&g!==ROCK&&g!==WET)k='beach'
@@ -308,9 +308,9 @@ export function plantsFor(scape,lot,cell,rnd,h){
   items.push({species:sp,x:lot.x+Math.cos(a)*d,z:lot.z+Math.sin(a)*d,s,seed:r(50+n)})
  }
  // Relief and ground details on lots without a tree.
- const relief=soils[k].relief
+ const relief=k==='rossa'&&r(82)>.36?'tufts':soils[k].relief
  if(relief&&!items.length){
-  const chance=({dunes:.145,ledges:.159,outcrops:.134,scree:.32,pebbles:.107,mounds:.063,tussocks:.25,tufts:.138,stones:.12,drifts:.2})[relief]
+  const chance=({dunes:.145,ledges:.159,outcrops:.134,scree:.32,pebbles:.107,mounds:.063,tussocks:.25,tufts:.215,stones:.12,drifts:.2})[relief]
   if(r(60)<chance*(.12+2.55*patch*patch)){
    const big=relief==='ledges'||relief==='outcrops'
    const s=big?.55+1.58*r(63)**2+.47*patch:.44+1.02*r(63)
@@ -368,7 +368,7 @@ function frond(emit,x,y,z,len,w,color,angle,droop){
  emit(BOX,x+ca*cr*len/2,y+sr*len/2-t/2,z-sa*cr*len/2,len,t,w,color,angle,droop,'near')
 }
 
-export function drawTree(emit,id,x,y,z,s,seed){
+export function drawTree(emit,id,x,y,z,s,seed,detailed=true){
  const sp=species[id],[leafA,leafB]=sp.leaf,leaf=seed<.5?leafA:leafB,trunk=sp.trunk
  const w=sp.w??1,turn=seed*6.283
  const far=(h,width,color=leaf)=>emit(LOW,x,y+.04,z,width,h,width,color,0,0,'far')
@@ -413,6 +413,21 @@ export function drawTree(emit,id,x,y,z,s,seed){
    emit(LOW,tx,ty-.2*s,tz,.6*s,.35*s,.6*s,leaf,0,0,'far');break
   }
   case 'umbrella':{
+   if(id==='stonePine'){
+    const span=s*(1.04+.45*hash(seed*321)),rise=s*(.53+.18*hash(seed*87))
+    emit(LOW,x,y+rise-.05*s,z,span*1.12,.41*s,span,leaf,turn,0,'far')
+    if(!detailed)break
+    const [tx,ty,tz]=limb(emit,BOX,x,y-.09,z,rise+.09,.064*s,.058*s,trunk,turn,.19*hash(seed*449))
+    const spread=turn+1.12
+    for(let k=0;k<3;k++){
+     const a=spread+2.094*k+.25*hash(seed*91+k)
+     const [u,v,b]=limb(emit,BOX,tx,ty-.12*s,tz,.32*span,.032*s,.032*s,trunk,a,.91+.24*hash(seed*53+k))
+     const width=span*(.55+.23*hash(seed*13+k))
+     emit(LOW,u,v-.07*s,b,width,(.23+.11*hash(seed*44+k))*s,width*.88,mix(leaf,0x96a744,.17*k),a,0,'near')
+    }
+    emit(LOW,tx,ty+.09*s,tz,.78*span,.31*s,.68*span,mix(leaf,0xabc258,.21),turn,0,'near')
+    break
+   }
    const c=w*s,height=sp.flat?.55:.7
    const [tx,ty,tz]=limb(emit,BOX,x,y-.08,z,height*s,.07*s,.07*s,trunk,turn,.08)
    for(const side of [-1,1])limb(emit,BOX,tx,ty-.06*s,tz,.28*s,.035*s,.035*s,trunk,turn+side*1.2,side*.65)
@@ -625,9 +640,12 @@ export function drawRelief(emit,kind,x,y,z,s,seed,soilColor,angle=seed*6.283){
   }
   case 'tussocks':case 'tufts':{
    const grass=kind==='tussocks'?mix(soilColor,0xa09050,.5):mix(soilColor,0x6a8a3a,.4)
-   for(let k=0;k<5;k++){
-    const a=t+k*1.3,r=.38*hash(k*13+seed*1e3)
-    emit(CONE,x+r*Math.cos(a),y-.03,z+r*Math.sin(a),.11,.13*s,.11,k%2?grass:mix(grass,0xffffff,.15),a,0,'near')
+   // Taper three blades in the vertex shader. They share a draw
+   // with nearby trunks and save four triangles per clump.
+   for(let k=0;k<3;k++){
+    const a=t+k*2.4,r=.097*hash(k*13+seed*1e3)
+    const height=(.085+.092*hash(seed*988+k))*s
+    emit(BOX,x+r*Math.cos(a),y-.019,z+r*Math.sin(a),.063*s,height,.032*s,k%2?grass:mix(grass,0xcddd89,.48),a,(r-.05)*5,'near')
    }
    break
   }

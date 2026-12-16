@@ -11,7 +11,11 @@ export function harbour(c,grid,sample,put,triangle){
  const main=portOf(c)
  if(main==null)return
  const water=c.field.water,level=portLevel(c),base=grid.lots[main]
- const lots=Object.keys(c.cells).filter(i=>c.cells[i].id==='port').map(i=>grid.lots[i])
+ // Keep free-form pier segments aligned with the pointer. Only widen
+ // individual landings that need a building above them.
+ const all=Object.keys(c.cells).filter(i=>c.cells[i].id==='port').map(i=>grid.lots[i])
+ const lots=all.filter(l=>l===base||!c.cells[l.i].piers)
+ for(const l of all)if(lots.length<4&&l!==base&&c.cells[l.i].piers&&!water[l.r])lots.push(l)
  const floor=new Map(),heights=new Map()
  for(const p of lots){
   const y=sample(p.x,p.z)+.093
@@ -29,7 +33,7 @@ export function harbour(c,grid,sample,put,triangle){
    const a=point(p.corners[(k+1)%4]),b=point(p.corners[(k+2)%4])
    triangle?.(mid,b,a,stone)
    const j=p.neighbors[k],other=c.cells[j]
-   if(other?.id==='port')continue
+   if(floor.has(j))continue
    const low=Math.min(a.y,b.y,mid.y,water[grid.lots[j]?.r]?sample(grid.lots[j].x,grid.lots[j].z):mid.y)-.45
    const A={...a,y:low},B={...b,y:low}
    triangle?.(a,b,A,granite);triangle?.(A,b,B,granite)
@@ -127,7 +131,7 @@ export function harbour(c,grid,sample,put,triangle){
    part(a,off,.074,.018,.004,.29,granite)
   }
  }
- const tall=.38+.105*Math.min(8,lots.length-1)+.037*Math.min(level,8)
+ const tall=.38+.22*Math.min(7,Math.sqrt(level))
  const tower=(t,w,h,col,k=6)=>part(tip,off,t,w,h,w,col,k)
  tower(-depth,.46,depth+.09,granite);tower(.09,.48,.06,cap)
  tower(.15,.314,tall*.34,plaster);tower(.15+tall*.34,.284,tall*.21,red)
@@ -144,7 +148,7 @@ export function harbour(c,grid,sample,put,triangle){
  for(let k=0;k<3;k++)part(tip+.138-k*.016,off,.21+k*tall*.27,.036,.084,.047,iron)
  // Spread the one-off installations over the connected waterfront.
  const wings=lots.filter(p=>p!==base).sort((a,b)=>Math.hypot(a.x-base.x,a.z-base.z)-Math.hypot(b.x-base.x,b.z-base.z)||a.i-b.i)
- const order=new Map(wings.map((p,i)=>[p,i]))
+
  const crane=wings.find(p=>water[p.r]||dirs.some(d=>water[p.r+d]))??wings[0]
  const market=wings.find(p=>p!==crane)
  const office=wings.find(p=>p!==crane&&p!==market)
@@ -182,7 +186,8 @@ export function harbour(c,grid,sample,put,triangle){
    }
    continue
   }
-  if(!mainHall&&p!==office&&(water[p.r]||order.get(p)%3===1)){
+  if(!mainHall&&p!==office){
+   if(p!==wings[4])continue
    plinth(-.08,.48,.68)
    for(let k=0;k<4;k++){
     const a=k%2*.21-.19,b=Math.floor(k/2)*.291-.15
@@ -191,7 +196,7 @@ export function harbour(c,grid,sample,put,triangle){
    }
    continue
   }
-  const h=mainHall?.51+.033*Math.min(6,level):p===office?.59:.336
+  const h=(mainHall?.48:.41)+.112*Math.min(7,Math.sqrt(level))
   plinth(-.145,.552,.807)
   f(-.145,0,.025,.51,h,.78,mainHall?plaster:stone)
   f(-.145,0,h+.021,.566,.047,.824,iron)
@@ -200,9 +205,9 @@ export function harbour(c,grid,sample,put,triangle){
   for(const b of [-.247,0,.247]){
    f(.117,b,.03,.036,.254,.178,iron)
    f(.14,b,.28,.045,.036,.216,cap)
-   if(h>.46){
-    f(.12,b,.378,.035,.117,.122,iron)
-    f(.142,b,.369,.029,.138,.013,cap)
+   for(let y=.378;y+.12<h;y+=.225){
+    f(.12,b,y,.035,.117,.122,iron)
+    f(.142,b,y-.009,.029,.138,.013,cap)
    }
   }
   for(const b of [-.393,.393]){

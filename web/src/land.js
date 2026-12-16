@@ -225,7 +225,7 @@ export function enlarge(camp,camps,rules,aim=null){
  }
  if(count<goal)throw Error('Pas assez de terrain accessible pour ajouter 0,20 km².')
  const next={...site,mask,min,max,slope:sum/count,area:count*S*S/1e6}
- if(camps.some(c=>c!==camp&&overlaps(center,next,c)))throw Error('Extension bloquée par un autre camp.')
+ if(camps.some(c=>c!==camp&&!c.generated&&overlaps(center,next,c)))throw Error('Extension bloquée par un autre camp.')
  return next
 }
 
@@ -234,7 +234,7 @@ export function enlarge(camp,camps,rules,aim=null){
 export function neighbours(c,camps){
  const blocked=new Uint8Array(N*N),contacts=new Map()
  for(const [b,other] of camps.entries()){
-  if(other===c)continue
+  if(other===c||other.generated||c.generated)continue
   const dx=((other.center[0]-c.center[0]+540)%360-180)*111319.49*Math.cos(c.center[1]*Math.PI/180)/S
   const dy=(c.center[1]-other.center[1])*111319.49/S
   if(Math.abs(dx)>N+5||Math.abs(dy)>N+5)continue

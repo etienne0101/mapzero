@@ -6,7 +6,7 @@ const distance=(a,b)=>Math.hypot(b.x-a.x,b.z-a.z)
 
 
 // Split the actual pointer chord at parcel boundaries, independent of grid axes.
-export function freeWall(grid,cells,a,b){
+export function freeWall(grid,cells,a,b,fortified=false){
  const length=distance(a,b),patch={}
  if(length<.12)return {error:'Éloigne le point d’arrivée.'}
  let lot=grid.lots[a.i],t=0
@@ -24,7 +24,7 @@ export function freeWall(grid,cells,a,b){
   }
   // Points carry their distance along the stroke so posts can be spaced
   // evenly, whatever the parcel boundaries the stroke happens to cross.
-  const old=cells[lot.i],p={...at(t),d:t*length,end:t===0},q={...at(stop),d:stop*length,end:stop===1}
+  const old=cells[lot.i],p={...at(t),fortified,d:t*length,end:t===0},q={...at(stop),d:stop*length,end:stop===1}
   const spans=old?.spans??[]
   if(!spans.some(([x,y])=>Math.min(distance(x,p)+distance(y,q),distance(x,q)+distance(y,p))<.08))
    patch[lot.i]={id:'wall',h:1,...old,spans:[...spans,[p,q]]}
@@ -45,6 +45,20 @@ export function chord(grid,a,b){
    const x=e.p.x-a.x,z=e.p.z-a.z
    const k=(x*v-z*u)/det,s=(x*dz-z*dx)/det
    if(k>t+1e-7&&k<stop&&s>=-1e-7&&s<=1+1e-7){stop=k;next=e.a===lot.i?e.b:e.a}
+  }
+  // A diagonal can pass exactly through a shared vertex. Select the
+  // outgoing face, not one of the side faces touched only at that point.
+  if(stop<1){
+   const x=a.x+dx*stop,z=a.z+dz*stop
+   const corner=lot.corners?.find(p=>Math.hypot(p.x-x,p.z-z)<1e-7)
+   if(corner?.faces){
+    const u=x+dx*1e-6,v=z+dz*1e-6
+    const beyond=corner.faces.find(i=>i!==lot.i&&grid.lots[i].corners.every((p,k,ring)=>{
+     const q=ring[(k+1)%4]
+     return (q.x-p.x)*(v-p.z)-(q.z-p.z)*(u-p.x)>=-1e-10
+    }))
+    next=beyond??next
+   }
   }
   out.at(-1).end=stop
   t=stop;lot=next>=0?grid.lots[next]:null

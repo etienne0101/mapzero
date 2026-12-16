@@ -5,7 +5,7 @@ import {defaults,initial as newGame,build} from './game.js'
 import {styles} from './styles.js'
 
 const plans={
- 'Bocage':null,'Cour fleurie':['11111','1...1','1...1','1...1','11111'],'Terrasse ombragée':['22222','21112','21112','21112','22222'],'Université':['2222222','2.....2','2.....2','2223222'],'Commerces en étage':['23232'],'Maison à porche':['222'],'Manoir':['22222','32223'],'Château':['32223','2...2','2...2','32323'],'Heure de pointe':null,'Place des Halles':null,'Quartier et voirie':null,'Maison':['1'],'Angle':['11','1.'],'Carré':['11','11'],'Maison en T':['111','.1.','.1.'],
+ 'Bocage':null,'Cour fleurie':['11111','1...1','1...1','1...1','11111'],'Terrasse ombragée':['22222','21112','21112','21112','22222'],'Université':['2222222','2.....2','2.....2','2223222'],'Commerces en étage':['23232'],'Maison à porche':['222'],'Manoir':['22222','32223'],'Forteresse':['42223','2...2','2...2','32323'],'Château':['32223','2...2','2...2','32323'],'Heure de pointe':null,'Place des Halles':null,'Quartier et voirie':null,'Maison':['1'],'Angle':['11','1.'],'Carré':['11','11'],'Maison en T':['111','.1.','.1.'],
  'Longère':['1111'],'Ailes en U':['1.1','1.1','111'],'Corps central':['121','121'],
  'Terrasse':['111','111','111'],'Patio':['222','212','222'],'Croix':['.1.','111','.1.'],
  'Hôtel particulier':['2222','2222'],'Tour et dépendances':['311','1..','11.']
@@ -32,7 +32,7 @@ export async function workshop(initial){
  const view=village(root.firstChild,camp,(i,grid,edge,_,erase)=>{
   if(camp.demo||i<0||!view.grid.lots[i]?.open||camp.cells[i]?.zone!=null)return
   if(erase)build(game,camp,i,'remove',false,grid,edge)
-  else if(!camp.cells[i])camp.cells[i]={id:plan.value==='Bocage'?'pasture':plan.value==='Université'?'college':plan.value==='Château'?'castle':plan.value==='Manoir'?'manor':'home',h:1}
+  else if(!camp.cells[i])camp.cells[i]={id:plan.value==='Bocage'?'pasture':plan.value==='Université'?'college':plan.value==='Forteresse'?'fortress':plan.value==='Château'?'castle':plan.value==='Manoir'?'manor':'home',h:1}
   else if(plan.value!=='Bocage'&&camp.cells[i].h<7)camp.cells[i].h++
   view.redraw()
  },true,()=>({}),{game,save(){},demo:true})
@@ -132,8 +132,13 @@ export async function workshop(initial){
     }
     if(!ok||new Set(patch).size!==patch.length)continue
     layout.forEach((row,j)=>[...row].forEach((h,i)=>{
-     if(+h)camp.cells[patch[i+j*w]]={id:kind==='Université'?'college':kind==='Commerces en étage'?['bakery','restaurant','grocer','bar','cafe'][i]:kind==='Manoir'?'manor':kind==='Château'?'castle':'home',h:+h}
-     if(kind==='Maison à porche'&&i===1||kind==='Château'&&i===2&&j===3)camp.cells[patch[i+j*w]].porch=1
+     if(+h)camp.cells[patch[i+j*w]]={id:kind==='Université'?'college':kind==='Commerces en étage'?['bakery','restaurant','grocer','bar','cafe'][i]:kind==='Manoir'?'manor':kind==='Forteresse'?'fortress':kind==='Château'?'castle':'home',h:+h}
+     if(kind==='Maison à porche'&&i===1||['Château','Forteresse'].includes(kind)&&i===2&&j===3)camp.cells[patch[i+j*w]].porch=1
+     if(kind==='Forteresse'&&+h){
+      const cell=camp.cells[patch[i+j*w]]
+      cell.parts=Array(+h).fill(0)
+      cell.parts[h-1]=h>=3?1:!j&&i===2?2:i===4?3:0
+     }
     }))
     if(kind==='Université'){
      const garden=zonePlan(grid,camp.cells,lots[patch[w+1]],lots[patch[3*w-2]],'garden','formal',[])

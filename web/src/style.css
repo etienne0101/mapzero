@@ -458,7 +458,7 @@ dialog.stats p.ok{color:#9fd3a9;font-size:13px}
 .inside .movement{top:54px;right:calc(var(--gutter) + 46px);width:max-content;max-width:none;height:auto}
 .inside .movement .destinations summary,.camp-list summary{cursor:pointer;padding:6px;font-size:12px}
 .inside .movement .destinations .exits:not(:empty){position:absolute;right:0;top:100%;width:190px;max-height:35vh;background:var(--panel);padding:6px;border-radius:9px;display:grid}
-.inside .movement .weather section{width:min(265px,82vw);z-index:4}
+.inside .movement .weather section{width:min(265px,82vw);z-index:4;max-height:calc(100dvh - 118px);overflow:auto}
 .weather .solar{display:grid;gap:7px;grid-template-columns:1fr}
 .weather .solar input{appearance:none;width:100%;max-width:none;height:10px;border-radius:10px;margin:5px 0;background:linear-gradient(90deg,#192642,#fba98e,#ffe990,#ee8052,#192642);accent-color:#90512c}
 .hours{display:flex;justify-content:space-between}
@@ -496,7 +496,6 @@ dialog.stats p.ok{color:#9fd3a9;font-size:13px}
 .ideas strong{font-size:13px}
 .ideas em{font:normal 11px/1.25 system-ui;color:#5a6359}
 .inside .ideas button:hover,.inside .ideas button[aria-pressed=true]{background:color-mix(in srgb,var(--tone,#297056) 11%,#fffef6)}
-.inside .ideas button[aria-pressed=true]{box-shadow:inset 3px 0 var(--tone)}
 @media(max-width:850px),(max-height:610px){
  .inside .ideas{top:124px;width:177px;max-height:calc(100% - 260px);overflow:auto}
  .ideas em,.ideas i,.ideas button>svg:last-child{display:none}
@@ -505,3 +504,136 @@ dialog.stats p.ok{color:#9fd3a9;font-size:13px}
  .ideas strong{font-size:11px}
 }
 @media(max-width:550px){.inside .ideas{width:143px}.inside .ideas-title svg{display:none}.ideas small{font-size:9px}}
+
+/* The atlas is the landing screen. Keep its centre clear for picking. */
+body:not(.inside)>header{width:max-content;max-width:calc(100% - 24px);right:auto}
+body:not(.inside) #stock{display:none}
+body:not(.inside) #tools{top:12px;right:14px}
+body:not(.inside) aside{top:auto;bottom:32px;max-height:calc(100dvh - 115px)}
+body.intro aside{width:min(325px,calc(100vw - 82px));padding:15px 18px}
+body.intro aside h1{margin:0;font-size:clamp(18px,2vw,23px);line-height:1.18}
+.locations summary,.terrain-info summary{cursor:pointer;padding:10px 0 2px;color:var(--gold);font-size:13px}
+.locations[open] summary{padding-bottom:10px}
+#tools .extras,#tools .atlas-menu{display:none}
+.inside #tools .sun{position:relative}
+.inside #tools .sun [data-act=next]{display:flex;width:auto;height:30px;padding:0 7px 0 10px;font-size:12px}
+.day-help{position:absolute;right:0;top:88px;width:207px;border-radius:10px;padding:10px 12px;background:var(--panel);font-size:12px;line-height:1.38;box-shadow:var(--inset);pointer-events:none}
+.inside:has(.weather[open],.destinations[open]) .day-help{display:none}
+.inside #dock .hint{max-width:calc(100vw - 18px);overflow:auto;scrollbar-width:thin}
+.hint button,.hint select{flex:none;white-space:nowrap}
+@media(max-width:850px),(max-height:580px){
+ body:not(.inside)>header{inset:8px auto auto 8px;padding:4px 8px;gap:10px}
+ body:not(.inside) #admin{font-size:12px;min-height:36px;padding:5px 8px}
+ body:not(.inside) #tools{inset:8px 8px auto auto;flex-direction:column;align-items:end;padding:2px;z-index:4}
+ body:not(.inside) #tools .atlas-menu{display:block;font-size:20px;width:42px;height:40px;padding:2px}
+ body:not(.inside,.atlas-open) #tools button:not(.atlas-menu){display:none}
+ body:not(.inside) aside{inset:auto auto 33px 8px;width:min(320px,calc(100vw - 68px));max-height:min(55dvh,calc(100dvh - 100px));padding:10px 14px}
+ body:not(.inside) aside h2,body:not(.inside) aside h1{font-size:19px;margin:0}
+ body:not(.inside) aside p{margin:4px 0;font-size:12px}
+ .regions{grid-template-columns:repeat(auto-fit,minmax(104px,1fr))}
+ .regions button{min-width:0;padding:7px;font-size:12px;overflow-wrap:anywhere}
+ .inside{--gutter:7px}
+ .inside>header{top:7px}
+ .inside aside{top:7px;left:7px;width:min(39vw,174px);max-height:none}
+ .inside .campbar{width:100%;max-width:none}
+ .inside .identity{grid-template-columns:minmax(0,1fr) auto;overflow:hidden}
+ .inside .identity b{font-size:13px}
+ .inside .sheet{max-height:calc(100dvh - 116px);width:min(286px,90vw);overscroll-behavior:contain}
+ .inside .sheet .row{display:flex}
+ .inside #tools{inset:7px 7px auto auto;display:flex;gap:4px;flex-direction:row-reverse}
+ .inside #tools .extras{display:block;background:var(--panel);border-radius:9px;width:38px;height:39px;color:var(--ink);font-weight:700;padding:0}
+ .inside #tools .sun{padding:3px 3px 3px 8px;gap:5px;height:39px}
+ .inside #tools .sun b{font:600 13px Georgia}
+ .inside #tools .sun>svg{display:none}
+ .inside #tools .sun [data-act=next]{padding:0 5px;height:32px;gap:1px;font-size:11px}
+ .day-help{right:-41px;top:45px;width:184px;padding:7px 9px;font-size:11px}
+ .inside:not(.extras-open) :is(.movement,.camera,.ideas,.camp-actions,#admin,#stock,.neighbourhoods),.inside:is(.extras-open,.sheet-open) .day-help{display:none!important}
+ .inside.extras-open #admin{right:7px;top:46px;height:34px}
+ .inside.extras-open #stock{position:fixed;top:53px;left:7px;max-width:calc(100vw - 55px);width:max-content;overflow:auto;gap:0;height:34px;padding:0 3px}
+ .inside.extras-open #stock div,.inside.extras-open #stock .food{padding:0 5px;gap:2px;flex:none}
+ .inside.extras-open .camp-actions{margin-top:47px}
+ .inside.extras-open .camp-actions button.tool{height:33px;width:38px}
+ .inside.extras-open .movement{inset:139px 7px auto auto;max-width:calc(100vw - 14px);padding:3px}
+ .inside.extras-open .movement>div:first-child{flex-wrap:wrap;justify-content:flex-end}
+ .inside.extras-open .movement .atlas{width:73px}
+ .inside.extras-open .camera{position:fixed;display:flex;flex-direction:row;right:7px;top:94px;transform:none;max-width:calc(100vw - 151px);overflow:auto}
+ .inside.extras-open .camera hr{display:none}
+ .inside.extras-open .ideas{top:190px;max-height:calc(100dvh - 355px);width:171px}
+ .inside #dock{bottom:max(14px,env(safe-area-inset-bottom));max-width:calc(100vw - 10px);width:min(510px,calc(100vw - 10px))}
+ .inside #dock .belt,.inside #dock .palette{width:100%;max-width:100%;min-width:0}
+ .inside #dock .belt{padding:3px;gap:2px}
+ .inside .edit{padding:0;gap:0}
+ .inside .belt .tool,.inside .belt .edit .tool[data-act=redo]{display:flex;width:32px;height:39px}
+ .inside .belt .switch{display:flex;gap:0;max-width:none;min-width:0;flex:1}
+ .inside .belt .switch button{height:40px;flex:1;min-width:36px;padding:2px;justify-content:center;flex-direction:column}
+ .inside .belt .switch svg{width:19px;height:19px}
+ .inside .belt .switch kbd,.inside .belt .switch span{display:none}
+ .inside .palette .items{min-width:0;flex:1}
+ .inside .palette .items button{min-height:43px}
+ .inside #dock .hint{max-width:100%;min-height:35px;font-size:0;gap:5px;padding:3px 5px;scrollbar-width:none}
+ .inside #dock .hint .mode,.inside #dock .hint select{font-size:12px;min-height:32px}
+ .inside #dock .hint:empty{display:none}
+ .inside .estimate:not(:empty){bottom:161px;max-width:94vw;font-size:11px}
+ .inside #message:not(:empty){top:112px;width:max-content;max-width:88vw}
+ dialog{max-width:96vw;max-height:94dvh}
+ dialog header,dialog footer{flex-wrap:wrap;gap:5px;padding:9px}
+ dialog header h1{font-size:19px}
+ .studio header{gap:4px}
+ .studio header h1{display:none}
+ .studio .notes{max-width:94vw;font-size:11px}
+}
+@media(max-width:365px){
+ .inside #tools .sun [data-act=next] span{display:none}
+ .inside #tools .sun [data-act=next]{width:32px}
+ .inside .belt .tool,.inside .belt .edit .tool[data-act=redo]{width:28px}
+}
+@media(max-height:490px){
+ .inside .day-help,.inside .neighbourhoods{display:none}
+ .inside.extras-open .ideas{top:142px;max-height:calc(100dvh - 205px)}
+ .inside.extras-open #dock,.inside.sheet-open #dock{display:none}
+ .inside.extras-open .weather section{max-height:calc(100dvh - 179px);overflow:auto}
+}
+.inside .sheet .local small{color:var(--muted)}
+.inside .identity small{overflow:hidden;text-overflow:ellipsis}
+@media(max-width:850px),(max-height:580px){
+ .inside .sheet .local select,#name,dialog input:not([type=checkbox]),dialog select{font-size:16px}
+ .inside #dock .hint .mode{scroll-snap-align:start}
+ .inside #dock .hint,.inside #dock .items{scroll-snap-type:x proximity;overscroll-behavior-x:contain}
+ .inside #dock .items button{scroll-snap-align:start}
+ .inside .sheet{padding:12px}
+ .inside.extras-open .ideas .ideas-title{min-height:34px}
+ .inside .ideas button{min-height:38px}
+ .inside .movement .weather[open] section{overflow:auto;max-height:calc(100dvh - 188px)}
+ .inside:has(.weather[open]) .ideas,.inside:has(.destinations[open]) .ideas{display:none}
+}
+.weather .bank[hidden]{display:none}
+.weather .bank{gap:5px;flex-wrap:wrap}
+.weather .bank input{min-width:50px;flex:1}
+body.mapless{height:100dvh;background:radial-gradient(ellipse at 50% 65%,#205058,#07141c 80%)}
+body.mapless #tools{display:none}
+body.mapless aside{inset:70px 0 12px;margin:auto;width:min(430px,94vw);height:max-content;max-height:calc(100dvh - 95px);padding:16px}
+.terrain-picker{display:grid;gap:7px;margin:10px 0}
+.terrain-picker canvas{width:100%;height:clamp(74px,19dvh,165px);object-fit:cover;border-radius:10px}
+.terrain-picker label:not([hidden]){display:grid;align-items:center;grid-template-columns:32% 68%;font-size:13px}
+.terrain-picker select{width:100%;min-width:0;padding:7px}
+.mapless #name{width:100%}
+.feedback-tools,.feedback form div{display:flex;gap:8px;flex-wrap:wrap}
+.feedback-tools{margin:0 0 18px}
+.feedback-tools label{width:100%;font-size:13px}
+dialog.feedback{width:min(440px,95vw);padding:20px}
+.feedback label{display:block;margin:14px 0 6px}
+.feedback textarea{display:block;width:100%;background:#ffffff09;color:inherit;border:1px solid #ffffff50;border-radius:10px;font:inherit;font-size:16px;padding:10px;margin-top:6px;resize:vertical}
+.feedback form div{justify-content:flex-end}
+.feedback p{color:var(--gold)}
+@media(min-width:851px) and (min-height:581px){
+ .day-help{top:119px}
+}
+@media(max-height:630px){
+ body.mapless aside{padding:10px 14px;inset:54px 0 6px;max-height:calc(100dvh - 64px)}
+ .terrain-picker{margin:6px 0;gap:5px}
+ .terrain-picker canvas{height:65px}
+ .mapless #name{margin:4px 0}
+}
+.weather select{max-width:70%}
+
+.weather .fog{width:17px;height:17px;cursor:pointer}
