@@ -1,6 +1,6 @@
 # Plop Town
 
-These instructions apply to people and coding agents across this repository. The main game lives in `web/`. The Godot prototype in `jeu/` is independent. Write repository documentation, issues, PRs, comments and new test descriptions in English. Keep both English and French available to players.
+These instructions apply to people and coding agents across this repository. The main game lives in `web/`. The Godot prototype in `game/` is independent. Write repository documentation, issues, PRs, comments and new test descriptions in English. Keep both English and French available to players.
 
 Use Plop Town as the display name, plop.town as the public domain and etienne0101/plop.town as the GitHub repository. Keep legacy storage keys compatible. Avoid em dashes in all project copy.
 

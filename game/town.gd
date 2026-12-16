@@ -5,7 +5,7 @@ var cam=Camera3D.new()
 var pivot=Vector3.ZERO
 var angle=.66
 var overview=false
-var source="Terrain d’atelier simplifié"
+var source="Simplified workshop terrain"
 var terrain={}
 var cells={}
 var history=[]
@@ -80,7 +80,7 @@ func start(owner_game,book):
      var px=base+Vector2i(i,j)
      var tile=px/256
      if not terrain.has(tile):continue
-     source="Relief local Mapzen · terrain aménagé"
+     source="Local Mapzen elevation · landscaped terrain"
      var c=terrain[tile].get_pixelv(px%256)
      h+=(c.r8*256+c.g8+c.b8/256.-32768)*(frac.x if i else 1-frac.x)*(frac.y if j else 1-frac.y)
    elevations[p]=h
@@ -156,7 +156,7 @@ func handle(e):
   if e.button_index in [1,2]:
    if not e.pressed and drag and moved<6:
     var p=pick(e.position)
-    if p!=null:paint(p,game.mode if e.button_index==1 else "Retirer")
+    if p!=null:paint(p,game.mode if e.button_index==1 else "Remove")
    drag=e.pressed
    moved=0
  if e is InputEventMouseMotion:
@@ -203,7 +203,7 @@ func paint(p,k):
   return
  var patch=footprint(p)
  if patch.is_empty():
-  game.tip.text="Place tout le motif dans la zone de construction."
+  game.tip.text="Place the whole pattern inside the building area."
   return
  history.append(["restore",cells.duplicate(true)])
  if history.size()>100:history.pop_front()
@@ -221,14 +221,14 @@ func height(p):
 func edit(p,k,batch=false):
  var v=cell(p)
  var key=str(p)
- if k=="Retirer" and not cells.has(key):return
- if k!="Retirer" and v.n>=6:return
+ if k=="Remove" and not cells.has(key):return
+ if k!="Remove" and v.n>=6:return
  if not batch:history.append([key,v.duplicate()])
  if history.size()>100:history.pop_front()
- if k=="Retirer":
+ if k=="Remove":
   if v.n>1:v.n-=1
   else:cells.erase(key)
- elif k in ["Chemin","Mur","Jardin"]:cells[key]={"kind":k,"n":0}
+ elif k in ["Path","Wall","Garden"]:cells[key]={"kind":k,"n":0}
  else:cells[key]={"kind":k,"n":v.n+1 if v.kind==k else 1}
  if batch:return
  redraw()
@@ -278,7 +278,7 @@ func bake(parent):
     shape.material=grass
    elif g[0]=="roof" or g[1] in [Color(GLASS),Color(SAND),Color(STONE)] or g[1].r>.74 and g[0]=="box":
     var finish_mat=ShaderMaterial.new()
-    finish_mat.shader=load("res://finition.gdshader")
+    finish_mat.shader=load("res://finish.gdshader")
     finish_mat.set_shader_parameter("tint",g[1])
     var kind=0
     if g[0]=="roof":kind=1
@@ -339,43 +339,43 @@ func redraw():
   var p=Vector2i(int(xy[0]),int(xy[1]))
   var v=cells[key]
   var o=origin(p)
-  if v.kind=="Jardin":
+  if v.kind=="Garden":
    cube(o+Vector3.UP*.08,Vector3(4.85,.16,4.85),"765338")
    for j in 4:
     cube(o+Vector3(j-1.5,.3,0),Vector3(.58,.44,4.35),"537436" if j%2 else "879644")
     for k in 6:
      cube(o+Vector3(j-1.5,.55,k*.68-1.8),Vector3(.47,.37,.47),"b45431" if j%2 else "899e33",Basis.IDENTITY,"tree")
    for i in 4:
-    if cell(p+dirs[i]).kind in ["Jardin","Chemin"]:continue
+    if cell(p+dirs[i]).kind in ["Garden","Path"]:continue
     var a=Basis(Vector3.UP,(1-i)*PI/2)
     for j in 6:cube(o+a.x*(j*.92-2.3)+a.z*2.36+Vector3.UP*.63,Vector3(.14,1.26,.15),WOOD,a)
     for y in [.48,1.]:cube(o+a.z*2.36+Vector3.UP*y,Vector3(4.9,.12,.13),WOOD,a)
    tree(o+Vector3(-1.7,0,-1.6),.72)
-  elif v.kind=="Chemin":cube(o+Vector3.UP*.03,Vector3(5,.07,5),"bca77f")
-  elif v.kind=="Mur":
+  elif v.kind=="Path":cube(o+Vector3.UP*.03,Vector3(5,.07,5),"bca77f")
+  elif v.kind=="Wall":
    cube(o+Vector3.UP,Vector3(.94,2,.94),"9f927d")
    for d in dirs:
-    if cell(p+d).kind=="Mur":cube(o+Vector3(d.x*1.25,.87,d.y*1.25),Vector3(2.5 if d.x else .74,1.76,2.5 if d.y else .74),"988472")
+    if cell(p+d).kind=="Wall":cube(o+Vector3(d.x*1.25,.87,d.y*1.25),Vector3(2.5 if d.x else .74,1.76,2.5 if d.y else .74),"988472")
   else:building(p,o,v)
  bake(blocks)
 
 func example():
  if not cells.is_empty():
-  game.tip.text="Le plan d’exemple nécessite un atelier vide."
+  game.tip.text="The example layout needs an empty workshop."
   return
  history.append(["plan",{}])
  for x in range(-1,2):
-  for z in range(-1,2):cells[str(Vector2i(x,z))]={"kind":"Bibliothèque","n":1}
+  for z in range(-1,2):cells[str(Vector2i(x,z))]={"kind":"Library","n":1}
  for p in [Vector2i(-1,-2),Vector2i(0,-2),Vector2i(1,-2)]:
-  cells[str(p)]={"kind":"Bibliothèque","n":2}
+  cells[str(p)]={"kind":"Library","n":2}
  for i in range(-5,6):
-  cells[str(Vector2i(i,2))]={"kind":"Chemin","n":0}
+  cells[str(Vector2i(i,2))]={"kind":"Path","n":0}
  for p in [Vector2i(3,-1),Vector2i(3,-2),Vector2i(-4,-2),Vector2i(1,3),Vector2i(2,3)]:
-  cells[str(p)]={"kind":"Jardin","n":0}
+  cells[str(p)]={"kind":"Garden","n":0}
  for p in [Vector2i(-4,0),Vector2i(-4,1),Vector2i(4,1),Vector2i(4,0),Vector2i(4,-3),Vector2i(-3,-4)]:
-  cells[str(p)]={"kind":"Maison","n":2 if p.x<0 else 1}
- cells[str(Vector2i(-3,3))]={"kind":"École","n":1}
- cells[str(Vector2i(-4,3))]={"kind":"École","n":1}
+  cells[str(p)]={"kind":"House","n":2 if p.x<0 else 1}
+ cells[str(Vector2i(-3,3))]={"kind":"School","n":1}
+ cells[str(Vector2i(-4,3))]={"kind":"School","n":1}
  redraw()
  game.save()
 
@@ -390,7 +390,7 @@ func base_of(p):
  return o
 
 func finish(kind):
- return {"Maison":"dfc49b","Bibliothèque":"dfd0b2","École":"edcf93","Papeterie":"b58159","Marché":"cc9d71","Université":"c5b598"}[kind]
+ return {"House":"dfc49b","Library":"dfd0b2","School":"edcf93","Paper mill":"b58159","Market":"cc9d71","University":"c5b598"}[kind]
 
 func court(top,plant):
  cube(top,Vector3(5,.24,5),"d0b693")
@@ -480,16 +480,16 @@ func roof_wing(p,size):
  var at=base_of(p)+Vector3((size.x-1)*2.5,height(p),(size.y-1)*2.5)
  var h=min(3.4,w*.34)
  var tile="9c452e" if data.side==0 else "445066"
- if kind=="Bibliothèque":tile="436465"
- if kind=="Université":tile="476673"
- if kind=="Marché":tile="a96537"
- if kind=="Papeterie":tile="665244"
- var tower=kind=="Université" or (kind=="École" and length>=10)
+ if kind=="Library":tile="436465"
+ if kind=="University":tile="476673"
+ if kind=="Market":tile="a96537"
+ if kind=="Paper mill":tile="665244"
+ var tower=kind=="University" or (kind=="School" and length>=10)
  for x in size.x:
   for z in size.y:
    var q=p+Vector2i(x,z)
    silhouette[q]=at.y-origin(q).y+h*.55
- if dry and kind=="Maison":
+ if dry and kind=="House":
   cube(at,Vector3(w+.24,.32,length+.24),SAND,a)
   for side in [-1,1]:
    cube(at+a.x*side*(w*.5-.14)+Vector3.UP*.4,Vector3(.26,.8,length),SAND,a)
@@ -514,7 +514,7 @@ func roof_wing(p,size):
   cube(b+Vector3.UP*1.58,Vector3(2.9,.22,2.9),WOOD)
   cube(b+Vector3.UP*3.24,Vector3(4.12,3.2,4.12),tile,Basis.IDENTITY,"spire")
   cube(b+Vector3.UP*4.98,Vector3(.35,.47,.35),"d2a044",Basis.IDENTITY,"tree")
- elif kind in ["Maison","Papeterie"]:
+ elif kind in ["House","Paper mill"]:
   var b=at+a.x*1.15+a.z*(length*.5-1.25)+Vector3.UP*h
   cube(b-Vector3.UP*.55,Vector3(.75,3.1,.76),"996449",a)
   cube(b+Vector3.UP*1.05,Vector3(.93,.2,.95),SAND,a)
@@ -570,17 +570,17 @@ func building(p,o,v):
    var b=base+Vector3.UP*(3.4*j)+a.z*2.524
    var main=left==int((left+right)*.5)
    var door=main and ((j==0 and i in [0,1]) or (j>0 and cell(p+d).n==j and layout.flat.has(p+d)))
-   var public_hall=kind in ["Bibliothèque","Université"]
-   var beam=WOOD if kind in ["Maison","Papeterie","Marché"] else SAND
+   var public_hall=kind in ["Library","University"]
+   var beam=WOOD if kind in ["House","Paper mill","Market"] else SAND
    cube(b+Vector3.UP*3.23,Vector3(5,.27,.32),beam,a)
    for side in [-1,1]:
     var post=b+a.x*side*2.36
-    if public_hall or large or kind=="Papeterie":
+    if public_hall or large or kind=="Paper mill":
      cube(post+Vector3.UP*1.64,Vector3(.26,3.28,.39),beam,a)
      for y in [.32,2.96]:cube(post+Vector3.UP*y,Vector3(.4,.28,.51),SAND,a)
-   if j==0 and i in [0,1] and (p.x+2*p.y+i)%3==0 and kind!="Marché":
+   if j==0 and i in [0,1] and (p.x+2*p.y+i)%3==0 and kind!="Market":
     ivy(b-a.x*2.32,a)
-   if kind=="Marché" and j==0:
+   if kind=="Market" and j==0:
     cube(b+Vector3.UP*1.25,Vector3(4.27,2.5,.14),WOOD,a)
     cube(b+Vector3.UP*.56+a.z*.59,Vector3(4.3,1.,1.),"935934",a)
     for k in 9:
@@ -591,7 +591,7 @@ func building(p,o,v):
     continue
    if large or public_hall:
     opening(b+Vector3.UP*(.12 if door else .66),a,2.45 if door else (3.67 if large else 2.7),public_hall or door,door)
-    if j>0 and not door and kind=="Maison":
+    if j>0 and not door and kind=="House":
      cube(b+a.z*.57+Vector3.UP*.12,Vector3(4.4,.21,1.31),SAND,a)
      cube(b+a.z*1.17+Vector3.UP*1.08,Vector3(4.4,.12,.1),WOOD,a)
      planter(b+a.z*1.19+Vector3.UP*1.1,a)
@@ -600,12 +600,12 @@ func building(p,o,v):
     for side in [-1,1]:
      var foot_pos=b+a.x*side*1.14
      var entry=door and side<0
-     opening(foot_pos+Vector3.UP*(.12 if entry else .72),a,1.47 if entry or kind=="École" else 1.11,kind=="École",entry)
-     if kind=="Maison" and not entry:
+     opening(foot_pos+Vector3.UP*(.12 if entry else .72),a,1.47 if entry or kind=="School" else 1.11,kind=="School",entry)
+     if kind=="House" and not entry:
       for k in [-1,1]:cube(foot_pos+Vector3.UP*1.67+a.x*.87*k,Vector3(.4,1.98,.23),"34594f",a)
       cube(foot_pos+Vector3.UP*.65+a.z*.29,Vector3(1.57,.33,.38),"895433",a)
       for k in 4:cube(foot_pos+Vector3.UP*.92+a.z*.3+a.x*(k-1.5)*.36,Vector3(.46,.35,.38),"72803c" if k%2 else "a64958",a,"tree")
-   if kind=="Papeterie":
+   if kind=="Paper mill":
     cube(b+Vector3.UP*1.6,Vector3(.21,3.2,.32),WOOD,a)
     if j==0 and i==1:
      cube(b+Vector3.UP*2.34+a.z*1.06,Vector3(4.3,.08,.08),WOOD,a)

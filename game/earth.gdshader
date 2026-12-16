@@ -2,7 +2,7 @@ shader_type canvas_item;
 render_mode unshaded;
 uniform sampler2D atlas : source_color,filter_linear_mipmap,repeat_enable;
 uniform sampler2D land : filter_linear_mipmap,repeat_enable;
-uniform sampler2D relief : filter_linear_mipmap,repeat_enable;
+uniform sampler2D heightmap : filter_linear_mipmap,repeat_enable;
 uniform sampler2D rivers : filter_linear,repeat_enable;
 uniform sampler2D weather : filter_linear_mipmap,repeat_enable;
 uniform vec2 aim;
@@ -11,7 +11,7 @@ uniform vec2 center;
 uniform float sun;
 uniform bool hydro;
 uniform bool sky;
-float height_at(vec2 p){return textureLod(relief,p,clamp(log2(660./radius),0.,3.)).r-0.502;}
+float height_at(vec2 p){return textureLod(heightmap,p,clamp(log2(660./radius),0.,3.)).r-0.502;}
 float clouds(vec2 uv){
  vec2 v=uv*vec2(3.,1.75)+vec2(TIME*.00075,0.);
  float swirl=texture(weather,v*vec2(1.,2.)).r;

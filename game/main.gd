@@ -27,7 +27,7 @@ var colony=0
 var active=-1
 var town
 var book={}
-var mode="Maison"
+var mode="House"
 var brush=0
 var brush_buttons=[]
 var tip
@@ -40,9 +40,28 @@ var preview=false
 var plans_button
 
 
+# Localized names were used as identifiers in the original Mac save format.
+const French = preload("res://french.gd")
+
+func restore_games(saved):
+ var legacy = {}
+ for key in French.LABELS:
+  legacy[French.LABELS[key]] = key
+ for camp in saved:
+  for cell in camp.cells.values():
+   cell.kind = legacy.get(cell.kind, cell.kind)
+  camp.choice = legacy.get(camp.get("choice", ""), camp.get("choice", ""))
+ return saved
+
 func _ready():
+ if TranslationServer.get_locale().begins_with("fr"):
+  var french = Translation.new()
+  french.locale = "fr"
+  for key in French.LABELS:
+   french.add_message(key, French.LABELS[key])
+  TranslationServer.add_translation(french)
  testing="--test" in OS.get_cmdline_user_args()
- get_window().title="Plop Town · Atelier des quinze plans"
+ get_window().title="Plop Town · Building workshop"
  Engine.max_fps=60
  add_child(ui)
  ui.add_child(globe)
@@ -50,15 +69,15 @@ func _ready():
  globe.mouse_filter=Control.MOUSE_FILTER_IGNORE
  shader.shader=load("res://earth.gdshader")
  globe.material=shader
- for key in ["land","earth","relief","rivers"]:
+ for key in ["land","earth","heightmap","rivers"]:
   var im=Image.load_from_file("res://atlas/"+key+(".jpg" if key=="earth" else ".png"))
   if key=="land":mask=im
   if key!="rivers":im.generate_mipmaps()
   shader.set_shader_parameter("atlas" if key=="earth" else key,ImageTexture.create_from_image(im))
- heights=FileAccess.get_file_as_bytes("res://atlas/metres.bin")
+ heights=FileAccess.get_file_as_bytes("res://atlas/elevation-metres.bin")
  shader.set_shader_parameter("center",CENTER)
  shader.set_shader_parameter("sun",.63)
- var cloud=Image.load_from_file("res://atlas/nuages.png")
+ var cloud=Image.load_from_file("res://atlas/clouds.png")
  cloud.generate_mipmaps()
  shader.set_shader_parameter("weather",ImageTexture.create_from_image(cloud))
  shader.set_shader_parameter("sky",true)
@@ -66,29 +85,29 @@ func _ready():
  if testing:save_path="/private/tmp/mzdata/test-%d.json"%OS.get_process_id()
  if not testing and FileAccess.file_exists(SAVE):
   var saved=JSON.parse_string(FileAccess.get_file_as_string(SAVE))
-  if saved is Array:games=saved
+  if saved is Array:games=restore_games(saved)
  ui.add_child(info)
- label(info,"M A P Z E R O",46,36,28,IVORY,true)
- label(info,"A N   1 0  0 0 0     /     T E R R E",48,88,12,GOLD)
- label(info,"La fondation",46,159,42,IVORY,true)
- label(info,"Choisis une colonie et son territoire.",48,221,17,FADE)
+ label(info,"P L O P   T O W N",46,36,28,IVORY,true)
+ label(info,"Y E A R   1 0  0 0 0     /     E A R T H",48,88,12,GOLD)
+ label(info,"A new beginning",46,159,42,IVORY,true)
+ label(info,"Choose a community and a place to settle.",48,221,17,FADE)
  for i in 2:
-  var b=button(info,["Les Rives","Les Cimes"][i],48+i*161,269,151,func(): colony=i; refresh())
+  var b=button(info,["The Shores","The Peaks"][i],48+i*161,269,151,func(): colony=i; refresh())
   modes.append(b)
- label(info,"S I T E   D U   C A M P",48,356,12,GOLD)
+ label(info,"C A M P   S I T E",48,356,12,GOLD)
  info.add_child(details)
  style(details,48,387,18,IVORY)
- action=button(info,"Fonder le village",48,482,312,enter)
+ action=button(info,"Found a village",48,482,312,enter)
  for i in 3:
-  button(info,["Pô","St-Laurent","Nil"][i],48+i*107,550,98,func(): focus_site(SITES[i]))
- label(info,"Glisser   ·   Tourner la Terre\nDéfiler   ·   Zoomer vers le pointeur\nCliquer   ·   Sélectionner un lieu",48,655,15,FADE)
- label(info,"Natural Earth   /   Mapzen Terrain   ·   Crédits dans atlas/CREDITS.md",48,780,12,FADE)
- if games.size()>0:button(info,"Nouvelle partie",920,34,169,new_game)
- button(info,"Brume   ✓",1173,102,139,func():
+  button(info,["Po","St Lawrence","Nile"][i],48+i*107,550,98,func(): focus_site(SITES[i]))
+ label(info,"Drag   ·   Rotate Earth\nScroll   ·   Zoom towards the pointer\nClick   ·   Choose a site",48,655,15,FADE)
+ label(info,"Natural Earth   /   Mapzen Terrain   ·   See atlas/CREDITS.md",48,780,12,FADE)
+ if games.size()>0:button(info,"New game",920,34,169,new_game)
+ button(info,"Mist   ✓",1173,102,139,func():
   mist=not mist
   shader.set_shader_parameter("sky",mist)
   refresh())
- button(info,"Rivières   ✓",1173,44,139,func():
+ button(info,"Rivers   ✓",1173,44,139,func():
   river=not river
   shader.set_shader_parameter("hydro",river)
   refresh())
@@ -200,15 +219,15 @@ func refresh():
  marker.visible=sin(a)*sin(b)+cos(a)*cos(b)*cos(d)>0 and pos.x>390
  for i in 2:mark(modes[i],i==colony)
  for child in info.get_children():
-  if child is Button and child.text.begins_with("Brume"): child.text="Brume   "+("✓" if mist else "–")
-  if child is Button and child.text.begins_with("Rivières"): child.text="Rivières   "+("✓" if river else "–")
+  if child is Button and child.text.begins_with("Mist"): child.text="Mist   "+("✓" if mist else "–")
+  if child is Button and child.text.begins_with("Rivers"): child.text="Rivers   "+("✓" if river else "–")
  var valid=land(point)
- details.text="%.3f° %s    %.3f° %s\n%s"%[abs(point.y),"N" if point.y>=0 else "S",abs(point.x),"E" if point.x>=0 else "O",("Altitude régionale ≈ %d m"%altitude(point)) if valid else "Eau ou zone polaire non couverte"]
+ details.text="%.3f° %s    %.3f° %s\n%s"%[abs(point.y),"N" if point.y>=0 else "S",abs(point.x),"E" if point.x>=0 else "W",(tr("Regional elevation ≈ %d m")%altitude(point)) if valid else tr("Water or unsupported polar area")]
  active=-1
  for i in games.size():
   if point.distance_to(Vector2(games[i].x,games[i].y))<.001:active=i
  action.disabled=not valid or (games.size()>=2 and active<0)
- action.text="Ouvrir "+games[active].name if active>=0 else ("Fonder le village" if games.size()<2 else "Deux camps établis")
+ action.text=tr("Open ")+games[active].name if active>=0 else ("Found a village" if games.size()<2 else "Two camps established")
  mark(action,not action.disabled)
 
 func zoom(f,pos):
@@ -241,13 +260,13 @@ func new_game():
  if games.is_empty():return
  var popup=ConfirmationDialog.new()
  info.add_child(popup)
- popup.title="Nouvelle partie"
- popup.dialog_text="Archiver les camps actuels et choisir de nouveaux sites ?"
+ popup.title="New game"
+ popup.dialog_text="Archive the current camps and choose new sites?"
  popup.confirmed.connect(func():
   var archive="user://archive-%d.json"%int(Time.get_unix_time_from_system())
   if DirAccess.rename_absolute(ProjectSettings.globalize_path(save_path),ProjectSettings.globalize_path(archive))==OK:
    get_tree().reload_current_scene()
-  else:details.text="Archivage impossible. Partie conservée.")
+  else:details.text="Could not archive. Your game is safe.")
  popup.canceled.connect(popup.queue_free)
  popup.popup_centered()
 
@@ -255,9 +274,9 @@ func enter():
  if active<0:
   if not land(point) or games.size()>=2:return
   active=games.size()
-  games.append({"x":point.x,"y":point.y,"name":["Riveclaire","Hautbois"][colony]+(" II" if active==1 and games[0].side==colony else ""),"side":colony,"cells":{},"choice":""})
+  games.append({"x":point.x,"y":point.y,"name":["Clearwater","Highwood"][colony]+(" II" if active==1 and games[0].side==colony else ""),"side":colony,"cells":{},"choice":""})
   flag(active)
-  if games.size()==1:button(info,"Nouvelle partie",920,34,169,new_game)
+  if games.size()==1:button(info,"New game",920,34,169,new_game)
  book=games[active]
  pressed=false
  globe.hide()
@@ -275,21 +294,21 @@ func enter():
   back.mouse_filter=Control.MOUSE_FILTER_IGNORE
   panel.add_child(back)
  plans_button=button(panel,"Plans   /   15",994,30,182,gallery)
- button(panel,"←   Terre",30,30,117,leave)
+ button(panel,"←   Earth",30,30,117,leave)
  label(panel,book.name,172,27,33,IVORY,true)
- label(panel,"100 habitants    /    "+["Les Rives","Les Cimes"][book.side]+"    /    An 10 000",174,76,15,IVORY)
- button(panel,"Conseil",1196,30,132,council)
+ label(panel,tr("100 residents    /    ")+tr(["The Shores","The Peaks"][book.side])+tr("    /    Year 10,000"),174,76,15,IVORY)
+ button(panel,"Council",1196,30,132,council)
  tip=label(panel,"",24,676,15,IVORY)
  brush_buttons=[]
  for i in 5:
-  var title=["1 case","4 en ligne","2 × 2","3 × 3","Anneau"][i]
+  var title=["1 plot","4 in a row","2 × 2","3 × 3","Ring"][i]
   brush_buttons.append(button(panel,title,790+111*i,667,105,func():set_brush(i)))
  set_brush(0)
  for i in 11:
-  var k=["Maison","École","Bibliothèque","Papeterie","Marché","Université","Jardin","Chemin","Mur","Retirer","Annuler"][i]
+  var k=["House","School","Library","Paper mill","Market","University","Garden","Path","Wall","Remove","Undo"][i]
   button(panel,k,18+i*121,719,116,func(): choose(k))
- label(panel,"Clic pour bâtir ou surélever    ·    Clic droit pour retirer    ·    Glisser pour déplacer    ·    Q / E pour pivoter    ·    Molette pour zoomer    ·    V pour incliner    ·    R pour tourner la ligne",31,779,15,FADE)
- choose("Maison")
+ label(panel,"Click to build or raise    ·    Right-click to remove    ·    Drag to pan    ·    Q / E to orbit    ·    Scroll to zoom    ·    V to tilt    ·    R to rotate a row",31,779,15,FADE)
+ choose("House")
  save()
 
 func set_brush(i):
@@ -298,30 +317,30 @@ func set_brush(i):
  town.hide_preview()
 
 func choose(k):
- if k=="Annuler":
+ if k=="Undo":
   town.undo()
   return
  mode=k
  for child in panel.get_children():
   if child is Button and not child in brush_buttons:mark(child,child.text==mode)
- tip.text="Atelier libre    /    "+town.source+"    ·    "+mode
+ tip.text=tr("Free workshop    /    ")+tr(town.source)+"    ·    "+tr(mode)
 
 func council():
  if preview:
-  tip.text="Reviens au village pour réunir le conseil."
+  tip.text="Return to the village to convene the council."
   return
  var d=AcceptDialog.new()
  panel.add_child(d)
- d.title="Conseil de "+book.name
+ d.title=tr("Council of ")+book.name
  var types=[]
  for v in book.cells.values():types.append(v.kind)
- if not types.has("École"):d.dialog_text="Les enfants se réunissent dehors. Construisons une école."
- elif not types.has("Papeterie"):d.dialog_text="Les élèves manquent de supports. Construisons une papeterie."
- elif not types.has("Bibliothèque"):d.dialog_text="Nos premiers écrits ont besoin d’un abri. Fondons une bibliothèque."
- elif book.choice!="":d.dialog_text="Décision inscrite dans les archives du village\n"+book.choice
+ if not types.has("School"):d.dialog_text="The children meet outdoors. Let’s build a school."
+ elif not types.has("Paper mill"):d.dialog_text="Our pupils need paper. Let’s build a paper mill."
+ elif not types.has("Library"):d.dialog_text="Our first books need a home. Let’s build a library."
+ elif book.choice!="":d.dialog_text=tr("Decision recorded in the village archives\n")+tr(book.choice)
  else:
-  d.dialog_text="Notre premier lot de papier est prêt. À quoi le consacrer ?"
-  for k in ["Manuels scolaires","Charte des eaux"]:
+  d.dialog_text="Our first batch of paper is ready. What should we print?"
+  for k in ["Schoolbooks","Water charter"]:
    d.add_button(k,true,k)
   d.custom_action.connect(func(k):book.choice=k;save();d.hide())
  d.confirmed.connect(d.queue_free)
@@ -332,7 +351,7 @@ func save():
  if preview:return
  var f=FileAccess.open(save_path,FileAccess.WRITE)
  if f:f.store_string(JSON.stringify(games))
- else:tip.text="Impossible de sauvegarder."
+ else:tip.text="Could not save the game."
 
 func leave():
  if preview:exit_plan(false)
@@ -345,6 +364,9 @@ func leave():
  refresh()
 
 func test():
+ var old_save = [{"cells":{"0":{"kind":French.LABELS["House"]}},"choice":French.LABELS["Schoolbooks"]}]
+ assert(restore_games(old_save)[0].cells["0"].kind=="House")
+ assert(old_save[0].choice=="Schoolbooks")
 
  await get_tree().process_frame
  for p in SITES:
@@ -359,7 +381,7 @@ func test():
   assert(found)
  assert(mask.get_pixel(2422,1013).r<.55)
  focus_site(SITES[1])
- await snap("laurent")
+ await snap("st-lawrence")
  aim=Vector2(16,36)
  point=SITES[0]
  radius=379.
@@ -371,19 +393,19 @@ func test():
  await snap("po")
  enter()
  for x in 3:
-  for z in 3:town.edit(Vector2i(x,z),"Bibliothèque")
+  for z in 3:town.edit(Vector2i(x,z),"Library")
  assert(town.terraces==1)
- town.edit(Vector2i(1,1),"Retirer")
+ town.edit(Vector2i(1,1),"Remove")
  assert(town.terraces==0)
  town.undo()
  assert(town.terraces==1)
  town.cells.clear()
  town.redraw()
  set_brush(3)
- town.paint(Vector2i.ZERO,"Maison")
+ town.paint(Vector2i.ZERO,"House")
  assert(town.terraces==1 and town.cells.size()==9)
  set_brush(4)
- town.paint(Vector2i.ZERO,"Maison")
+ town.paint(Vector2i.ZERO,"House")
  assert(town.layout.patio.size()==1)
  town.undo()
  assert(town.layout.patio.is_empty() and town.terraces==1)
@@ -393,7 +415,7 @@ func test():
  town.example()
  await snap("village")
  gallery()
- town.paint(Vector2i.ZERO,"Mur")
+ town.paint(Vector2i.ZERO,"Wall")
  exit_plan(false)
  assert(town.cells==book.cells and town.terraces==1)
  gallery()
@@ -422,10 +444,10 @@ func test():
  colony=1
  enter()
  assert(town.source.contains("Mapzen"))
- town.edit(Vector2i.ZERO,"Maison")
- town.edit(Vector2i.ZERO,"Maison")
+ town.edit(Vector2i.ZERO,"House")
+ town.edit(Vector2i.ZERO,"House")
  assert(town.height(Vector2i.ZERO)>6.)
- town.edit(Vector2i.ZERO,"Retirer")
+ town.edit(Vector2i.ZERO,"Remove")
  assert(town.height(Vector2i.ZERO)<4.)
  leave()
  assert(games.size()==2)
@@ -460,16 +482,16 @@ func gallery():
   plan_nav.add_child(bg)
   button(plan_nav,"‹",542,51,46,func():show_plan(-1))
   button(plan_nav,"›",594,51,46,func():show_plan(1))
-  button(plan_nav,"Adopter le plan",654,51,173,func():exit_plan(true))
-  button(plan_nav,"Retour",835,51,125,func():exit_plan(false))
+  button(plan_nav,"Use layout",654,51,173,func():exit_plan(true))
+  button(plan_nav,"Back",835,51,125,func():exit_plan(false))
   plan_title=label(plan_nav,"",550,17,20,GOLD,true)
-  plans_button.text="Quitter l’essai"
+  plans_button.text="Exit preview"
   show_plan(0)
  else:exit_plan(false)
 
 func show_plan(step):
  plan_index=wrapi(plan_index+step,0,Plans.NAMES.size())
- plan_title.text="%02d / %02d    %s"%[plan_index+1,Plans.NAMES.size(),Plans.NAMES[plan_index]]
+ plan_title.text="%02d / %02d    %s"%[plan_index+1,Plans.NAMES.size(),tr(Plans.NAMES[plan_index])]
  town.history=[]
  town.cells=Plans.new().generate(plan_index)
  town.angle=.61
@@ -479,14 +501,14 @@ func show_plan(step):
  town.place_camera()
  town.redraw()
  town.hide_preview()
- tip.text="Essai    ·    Adopter remplace le village (annulable). Retour conserve le village."
+ tip.text="Preview    ·    Apply to replace the village (can be undone). Back keeps the village."
 
 func exit_plan(apply):
  if apply and not testing and not original[0].is_empty():
   var backup="user://avant-plan-%d.json"%int(Time.get_unix_time_from_system()*1000.)
   var result=DirAccess.copy_absolute(ProjectSettings.globalize_path(save_path),ProjectSettings.globalize_path(backup))
   if result!=OK:
-   tip.text="La copie du village a échoué. Ton plan initial est conservé."
+   tip.text="Could not copy the village. Your original layout is safe."
    return
  preview=false
  plan_nav.queue_free()

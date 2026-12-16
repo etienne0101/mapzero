@@ -4,7 +4,7 @@ from PIL import Image,ImageDraw
 import numpy as np
 import struct,sys
 root=Path(sys.argv[1])
-out=Path(__file__).resolve().parents[1]/'jeu'/'atlas'
+out=Path(__file__).resolve().parents[1]/'game'/'atlas'
 w,h=8192,4096
 def paths(key):
     with next(root.glob('ne_10m_'+key+'.shp')).open('rb') as f:
@@ -46,8 +46,8 @@ iy=np.clip((1-np.arcsinh(np.tan(lat))/np.pi)*2048-.5,0,4094)
 i=iy.astype(int)
 heights=(dem[i]+(dem[i+1]-dem[i])*(iy-i)[:,None]).astype('<i2')
 heights[abs(lat)>np.deg2rad(85)]=0
-heights.tofile(out/'metres.bin')
-Image.fromarray(np.clip(128+heights.astype(float)/50,0,255).astype('uint8')).save(out/'relief.png')
+heights.tofile(out/'elevation-metres.bin')
+Image.fromarray(np.clip(128+heights.astype(float)/50,0,255).astype('uint8')).save(out/'heightmap.png')
 for lon,lat in [(9.4,46.15),(-73.6,45.5),(0,0),(86.92,27.98),(-43,-10),(31,30),(10,45),(-110,40)]:
     x,y=int((lon+180)*w/360),int((90-lat)*h/180)
     print(lon,lat,mask.getpixel((x,y)),heights[y//2,x//2],base.getpixel((x,y)))

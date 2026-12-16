@@ -1,3 +1,4 @@
+import {label} from './labels.js'
 import {readSave,revive} from './saves.js'
 import {keySlot} from './atlasKey.js'
 import {insights,feedbackControls} from './insights.js'
@@ -358,7 +359,7 @@ function render(){
   const nearby=[...new Set([...g.roads,...(g.shipping??[])].flatMap(r=>r.a===active?[r.b]:r.b===active?[r.a]:[]))]
   const switches=nearby.map(i=>btn('camp:'+i,'Rejoindre '+esc(g.camps[i].name)+' ↗','full')).join('')
   const identity=btn('campPanel','<b>'+esc(c.name)+'</b>'+icon('down',14)+'<small>'+icon('people',14)+c.pop+' / '+capacity(g,c)+(works?' · Travaux en cours':'')+'</small>','identity','aria-expanded="'+panel+'"')
-  layer.innerHTML='<div class="campbar">'+toolButton('back','Retour au globe')+identity+'</div><div class="camp-actions">'+toolButton('post','Routes, ports et poste')+toolButton('stats','Statistiques et vivres')+toolButton('studio','Atelier')+'</div>'+(panel?'<div class="sheet"><p>'+landscape(c).name+' · '+c.site.region+' · '+num(c.site.area)+' km²</p>'+info('Habitants',c.pop+' / '+capacity(g,c))+info('Ponts · Livres',c.site.bridges.length+' · '+c.books)+variants(c)+btn('expand','Agrandir · +0,20 km²　◆ '+g.rules.goldCost,'full')+switches+works+'</div>':'')
+  layer.innerHTML='<div class="campbar">'+toolButton('back','Retour au globe')+identity+'</div><div class="camp-actions">'+toolButton('post','Routes, ports et poste')+toolButton('stats','Statistiques et vivres')+toolButton('studio',label('Workshop'))+'</div>'+(panel?'<div class="sheet"><p>'+landscape(c).name+' · '+c.site.region+' · '+num(c.site.area)+' km²</p>'+info('Habitants',c.pop+' / '+capacity(g,c))+info('Ponts · Livres',c.site.bridges.length+' · '+c.books)+variants(c)+btn('expand','Agrandir · +0,20 km²　◆ '+g.rules.goldCost,'full')+switches+works+'</div>':'')
   tools.innerHTML=btn('extras','•••','extras','aria-label="Afficher les outils" aria-expanded="'+document.body.classList.contains('extras-open')+'"')+'<div class="sun">'+icon('day',21)+'<b>Jour '+g.day+'</b>'+btn('next','<span>Suivant</span>'+icon('more',17),'gold','title="Jour suivant" aria-label="Jour suivant"')+'</div><div class="camera">'+toolButton('focus','Recentrer · C')+toolButton('district','Quartier suivant · Q')+toolButton('overview','Territoire · T')+'<hr>'+toolButton('plus','Zoom avant · +')+toolButton('minus','Zoom arrière · −')+'<hr>'+toolButton('left','Tourner à gauche · A')+toolButton('right','Tourner à droite · D')+'</div>'
   if(g.day===1||panel)tools.querySelector('.sun').insertAdjacentHTML('beforeend','<div class="day-help">Construis à ton rythme. Avance d’un jour quand tu veux.</div>')
   dock.innerHTML=toolbar(c)
@@ -373,7 +374,7 @@ function render(){
  }
  document.body.classList.remove('explore','extras-open')
  dock.innerHTML=''
- tools.innerHTML=btn('atlasMenu','☰','atlas-menu','aria-label="Afficher les outils" aria-expanded="'+document.body.classList.contains('atlas-open')+'"')+btn('studio','Atelier')
+ tools.innerHTML=btn('atlasMenu','☰','atlas-menu','aria-label="Afficher les outils" aria-expanded="'+document.body.classList.contains('atlas-open')+'"')+btn('studio',label('Workshop'))
  const camps=g.camps.map((c,i)=>'<div class="camprow">'+btn('camp:'+i,esc(c.name)+'<span>'+c.pop+' hab.  ↗</span>','camp')+btn('drop:'+i,icon('remove',17),'drop','title="Supprimer '+esc(c.name)+'" aria-label="Supprimer '+esc(c.name)+'"')+'</div>').join('')
  let block='<small class="kicker">ATLAS TERRESTRE　 /　 SOLO</small><h1>'+(count?'Mes camps':'Premier camp')+'</h1>'+(count?'<details class="camp-list"><summary>Choisir un camp · '+count+'</summary>'+camps+'</details>':'')+(count?btn('stats',icon('overview',16)+' Statistiques des camps','full stats-open'):'')
  if(!count)block=''
@@ -534,7 +535,7 @@ document.addEventListener('click',async e=>{
  }
  case 'studio':{
   const {workshop}=await import('./workshop.js')
-  try{await workshop(current?.style||(current?local(current)[0]:'alsace'))}catch{say(english?'Workshop unavailable':'Atelier indisponible')}return}
+  try{await workshop(current?.style||(current?local(current)[0]:'alsace'))}catch{say(label('Workshop unavailable'))}return}
  case 'camp':if(current){model.dispose();current=null}world?.show();return enter(g.camps[id])
  case 'drop':return confirmDrop(+id)
  case 'food':case 'stats':return statistics(g,dialog,current,esc)

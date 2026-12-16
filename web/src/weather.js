@@ -1,3 +1,4 @@
+import {label} from './labels.js'
 import {cloudAmount} from './mist.js'
 import {skyModes,strikeTarget} from './sky.js'
 import {groundFog,noiseMap} from './groundFog.js'
@@ -10,17 +11,18 @@ export function weather(hud,scene,overlay,draw,grid,camp,sample,fx,coast,peaks,h
  const still=matchMedia("(prefers-reduced-motion: reduce)").matches
  const menu=document.createElement('details')
  menu.className='weather'
- menu.innerHTML=`<summary>Météo</summary><section>
- <label>Temps <select><option value="clear">Clair</option><option value="rain">Pluie</option><option value="snow">Neige</option><option value="clouds">Ombres de nuages</option><option value="storm">Orage</option><option value="frost">Givre</option><option value="aurora">Aurores boréales</option></select></label>
- <label>Brume lointaine <input type="range" min="0" max="100" value="25"></label>
- <label class="solar"><span>☀ <strong>Jour</strong></span><input aria-label="Heure solaire" type="range" min="0" max="4" step=".01" value="2"></label>
- <div class="hours">${['Nuit','Aube','Jour','Crépuscule','Nuit'].map((s,i)=>`<button type="button" data-hour="${i}">${s}</button>`).join('')}</div>
- <button class="horizon" type="button">Voir l’horizon</button>
- <label>Brouillard <input class="fog" type="checkbox"></label>
- <label hidden class="bank"><span>Hauteur des nappes</span><input type="range" min="1" max="15" value="5"><span>5 m</span></label>
- <label>Sons d’ambiance <input class="sound" type="range" min="0" max="100" value="0"></label>
- <label>Neige au sol <output>0 %</output></label>
- <button class="melt" type="button">Faire fondre</button></section>`
+ menu.translate=false
+ menu.innerHTML=`<summary>${label('Weather')}</summary><section>
+ <label>${label('Conditions')} <select><option value="clear">${label('Clear')}</option><option value="rain">${label('Rain')}</option><option value="snow">${label('Snow')}</option><option value="clouds">${label('Cloud shadows')}</option><option value="storm">${label('Thunderstorm')}</option><option value="frost">${label('Frost')}</option><option value="aurora">${label('Northern lights')}</option></select></label>
+ <label>${label('Distance haze')} <input type="range" min="0" max="100" value="25"></label>
+ <label class="solar"><span>☀ <strong>${label('Day')}</strong></span><input aria-label="${label('Solar time')}" type="range" min="0" max="4" step=".01" value="2"></label>
+ <div class="hours">${['Night','Dawn','Day','Dusk','Night'].map((s,i)=>`<button type="button" data-hour="${i}">${label(s)}</button>`).join('')}</div>
+ <button class="horizon" type="button">${label('View horizon')}</button>
+ <label>${label('Fog')} <input class="fog" type="checkbox"></label>
+ <label hidden class="bank"><span>${label('Fog height')}</span><input type="range" min="1" max="15" value="5"><span>5 m</span></label>
+ <label>${label('Ambient sound')} <input class="sound" type="range" min="0" max="100" value="0"></label>
+ <label>${label('Snow cover')} <output>0 %</output></label>
+ <button class="melt" type="button">${label('Melt')}</button></section>`
  hud.firstElementChild.append(menu)
  const select=menu.querySelector('select'),[fog,hour,enabled,altitude,sound]=menu.querySelectorAll('input')
  const melt=menu.querySelector('.melt'),level=menu.querySelector('output')

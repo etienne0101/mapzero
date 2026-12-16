@@ -1,6 +1,6 @@
 # Plop Town Web
 
-[Play online](https://plop.town/) · [Run locally](../README.md) · [Rendering](PAYSAGES.md) · [Benchmarks](PERFORMANCES.md)
+[Play online](https://plop.town/) · [Run locally](../README.md) · [Rendering](LANDSCAPES.md) · [Benchmarks](PERFORMANCES.md)
 
 ## Start and resume
 
@@ -40,7 +40,7 @@ The workshop is a separate model. Select a plan and style, add or remove floors,
 
 Matching plots share foundations and roofs. Try a 3 × 3 terrace and raise the perimeter to make a patio. A tall central column can become a turret. Use porch mode to draw through buildings. Sloping sites expose lower walls and entrances. Manors and castles become available at 500 local inhabitants. Universities develop galleries and a central dome.
 
-[University](../captures/web/universite.jpg) · [Manor](../captures/web/manoir.jpg) · [Castle](../captures/web/chateau.jpg) · [Porch](../captures/web/porche.jpg)
+[University](../screenshots/web/university.jpg) · [Manor](../screenshots/web/manor.jpg) · [Castle](../screenshots/web/castle.jpg) · [Porch](../screenshots/web/archway.jpg)
 
 ## Streets, trade and neighbourhoods
 
@@ -52,11 +52,11 @@ Roads, ports and post connect surveyed camps. Try two nearby Loire sites. Routes
 
 Use the district menu to locate events or compare housing, retail, tourism and centrality. Suggestions highlight plots without placing anything automatically. Hover over reserves for daily production, trade, construction and exports. Statistics cover housing, food, visitors and supply. Outside ships can bring materials, provisions and tourists.
 
-[Market square](../captures/web/halles.jpg) · [Traffic](../captures/web/flux.jpg) · [Harbour](../captures/web/port-promenade.jpg) · [Winter](../captures/web/nuit-neige.jpg)
+[Market square](../screenshots/web/market-hall.jpg) · [Traffic](../screenshots/web/traffic-flow.jpg) · [Harbour](../screenshots/web/harbour-promenade.jpg) · [Winter](../screenshots/web/snowy-night.jpg)
 
 ## Landscape and data
 
-Surveyed plots use a 12.5 m sampling grid. The default target is about 1 km² of usable land. Water, steep slopes and short crossings shape the territory. Heights and vegetation are interpolated or simulated. This is an artistic interpretation and unsuitable for cadastral use. See [landscapes and weather](PAYSAGES.md). Sound starts muted. Turn up ambient sound in Weather for locally synthesized waves, walkers, hooves and shops.
+Surveyed plots use a 12.5 m sampling grid. The default target is about 1 km² of usable land. Water, steep slopes and short crossings shape the territory. Heights and vegetation are interpolated or simulated. This is an artistic interpretation and unsuitable for cadastral use. See [landscapes and weather](LANDSCAPES.md). Sound starts muted. Turn up ambient sound in Weather for locally synthesized waves, walkers, hooves and shops.
 
 Map data © MapTiler and OpenStreetMap contributors. For the default globe put the full style URL in VITE_MAPTILER_STYLE in web/.env.local. It must provide terrain_rgb and maptiler_planet_v4. Restrict browser keys by origin. The style is visible in network requests and built assets. Never commit a local build or credentials.
 

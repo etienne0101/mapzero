@@ -6,5 +6,5 @@ func _init():
  noise.noise_type=FastNoiseLite.TYPE_SIMPLEX_SMOOTH
  noise.fractal_octaves=6
  var im=noise.get_seamless_image(1024,1024)
- print(im.save_png("res://atlas/nuages.png"))
+ print(im.save_png("res://atlas/clouds.png"))
  quit()
