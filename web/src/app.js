@@ -28,6 +28,7 @@ import {shape,overlaps,extendToward,enlarge} from './land'
 import {initial,migrate,keys,capacity,production,build,reason,advance,population,bounds,applyRules,quoteLine,removeCamp} from './game'
 const $=q=>document.querySelector(q)
 const layer=$('aside'),tools=$('#tools'),dock=$('#dock'),dialog=$('#editor')
+const english=language==='en'
 const welcome=layer.innerHTML
 const guide=(english?'<a class="guide" href="/guide/">How to play Plop Town</a>':'<a class="guide" href="/fr/">Guide de Plop Town</a>')+' · <a class="guide" href="/about/'+(english?'':'#fr')+'">'+(english?'Our story':'Le projet')+'</a>'
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
@@ -38,7 +39,6 @@ const relays=[['Étang',1.304,47.5833],['Forêt',1.2795,47.578]]
 const island=[1.3165,47.5741]
 const presets=[['Val du Pô',10.32,45.12],['Saint-Laurent',-73.57,45.52],['Nil',31.25,30.05],['Loire',1.33,47.58]]
 const btn=(act,text,cl='',attrs='')=>'<button data-act="'+act+'" class="'+cl+'" '+attrs+'>'+text+'</button>'
-const english=language==='en'
 const restoreButton=()=>btn('restore',english?'Open a save (.json)':'Ouvrir une sauvegarde (.json)','full restore','type="button"')
 const trial=new URLSearchParams(location.search).has('essai')
 const storage=trial?sessionStorage:localStorage
