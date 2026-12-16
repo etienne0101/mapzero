@@ -127,7 +127,7 @@ dialog.post{width:min(650px,96vw)}
 .studio header select{min-width:195px;max-width:36vw}
 .studio header{justify-content:center}
 .inside #message:not(:empty){bottom:auto;top:175px;pointer-events:none;max-width:50vw;text-align:center}
-.studio header select.footprint{min-width:147px;color:var(--gold)}
+.studio header select.footprint{min-width:147px}
 .movement{position:absolute;right:20px;top:173px;background:#10232af5;padding:9px 12px;border:1px solid var(--line);border-radius:12px;min-width:192px;z-index:2}
 .movement button{padding:4px 9px;font-size:13px}
 .movement button[aria-pressed=true],.movement .period{color:var(--gold)}
@@ -643,6 +643,8 @@ body > .studio {position:fixed;inset:0;z-index:1000;isolation:isolate;background
 .studio .preview {background:linear-gradient(#cadfdf,#dfdfba)}
 .studio header,.studio .notes {z-index:2;background:#fff9ec;color:#393927;border:1px solid #87795a55;box-shadow:0 4px 18px #38372221}
 .studio header {display:flex;align-items:center;gap:8px;padding:8px;max-width:calc(100vw - 20px)}
+.studio header,.studio select,.studio option,.studio optgroup {color-scheme:light}
+.studio select option,.studio select optgroup {background:#fff9ec;color:#393927}
 .studio header select {color:#393927;background:#f2ebdc;border:1px solid #d7cfbd;border-radius:8px;min-height:36px}
 .studio header .exit-workshop {background:#285e50;color:#fffdf4;border-radius:8px;padding:10px 14px}
 .studio .notes {max-width:min(90vw,640px);text-align:center;pointer-events:none}
