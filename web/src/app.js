@@ -14,7 +14,11 @@ import {isZone,gardens,monuments,zoneName,reserve,suggestions,instalment} from '
 import {isLine} from './lines.js'
 import {terrace,finishes} from './roadside.js'
 import {isStreet,widthLabel} from './streets.js'
-import './style.css'
+import gameStyles from './style.css?inline'
+// Keep the controls legible even when the browser blocks the separate CSS request.
+const styleSheet=document.createElement('style')
+styleSheet.textContent=gameStyles
+document.head.append(styleSheet)
 const compactUI=matchMedia('(max-width: 850px), (max-height: 580px)')
 import {survey} from './tiles'
 import {region,options,styles} from './styles.js'
