@@ -2,13 +2,13 @@
 <html lang="fr">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>MapZero · Carnet de conception</title>
+<title>Plop Town · Carnet de conception</title>
 <style>
 *{box-sizing:border-box}html{background:#0e2025;color:#f9eed4;scroll-padding-top:24px}body{margin:auto;max-width:1280px;padding:0 5% 4rem;font:17px/1.57 system-ui,sans-serif}header,nav,footer{display:flex;align-items:center;justify-content:space-between;gap:1.2rem;flex-wrap:wrap}header,footer{padding:26px 0;border-bottom:1px solid #496063}nav,small,.num,footer{font:600 12px/1.5 system-ui;letter-spacing:.11em;text-transform:uppercase}a{color:#e8c784;text-underline-offset:4px}nav a{text-decoration:none}a:hover{text-decoration:underline}header b{font:22px Georgia;letter-spacing:.25em}h1,h2,h3,blockquote{font:normal  clamp(34px,4.6vw,64px)/1.11 Georgia,serif;margin:.35em 0}h1{font-size:clamp(43px,6vw,84px)}h3{font-size:26px}blockquote{font-size:clamp(25px,3.6vw,42px);max-width:33em}p{max-width:73ch;color:#c1d1ca;margin:.55em 0 1.25em}section{padding:clamp(30px,5vw,65px) 0;border-bottom:1px solid #496063}small,.num{color:#e5bd7f}img{display:block;width:100%;height:auto;border:1px solid #b8a27475}figure{margin:1.8rem 0 0}figcaption{color:#a9bbb8;margin-top:.65rem;font-size:14px}.grid,.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:2rem;margin-top:1.75rem}.steps{grid-template-columns:repeat(4,1fr);gap:1rem}.grid p,.steps p,td{font-size:16px}.steps svg{width:100%;background:#1b3438;margin-bottom:12px}.steps h3{font-size:22px}strong{color:#f9eed4}table{width:100%;border-collapse:collapse;margin:2rem 0}td,th{padding:1rem 0;vertical-align:top;border-top:1px solid #395256;text-align:left}td{color:#c1d1ca}th{font-weight:500;width:26%;padding-right:15px}details{border-top:1px solid #395256;padding:14px 0}summary{cursor:pointer;color:#ebce98}summary:hover{color:white}details p{margin:1em 0 0}footer{color:#a9bbb8}
 @media(max-width:820px){.grid{grid-template-columns:1fr;gap:.4rem}.steps{grid-template-columns:repeat(2,1fr)}nav{gap:.75rem}th,td{display:block;width:100%}td{border:none;padding:0 0 1rem}}
 @media print{html{print-color-adjust:exact;-webkit-print-color-adjust:exact}section{break-before:page}section:first-of-type{break-before:auto}figure,tr,details{break-inside:avoid}}
 </style>
-<header id="haut"><b>MAPZERO</b><nav><a href="#terre">Terre</a><a href="#village">Village</a><a href="#batir">Bâtir</a><a href="#conseil">Conseil</a><a href="#atelier">Atelier</a></nav></header>
+<header id="haut"><b>PLOP TOWN</b><nav><a href="#terre">Terre</a><a href="#village">Village</a><a href="#batir">Bâtir</a><a href="#conseil">Conseil</a><a href="#atelier">Atelier</a></nav></header>
 <main>
 <section id="terre">
 <small>Carnet de conception &nbsp; / &nbsp; 01 &nbsp; · &nbsp; Direction artistique V2</small>
@@ -79,7 +79,7 @@
 <p>Viser 30 images/s à 1080p et moins de 2 Go de mémoire pour le jeu sur un Mac Apple Silicon de 8 Go. Ces seuils doivent être mesurés. Limiter les tuiles chargées, regrouper arbres et fenêtres par quartier avec <a href="https://docs.godotengine.org/en/stable/tutorials/performance/using_multimesh.html">MultiMesh</a>, reconstruire seulement les zones modifiées et remplacer les nuages volumétriques par des couches légères au réglage économique.</p>
 <p>Le <a href="https://docs.godotengine.org/en/stable/tutorials/rendering/renderers.html">rendu Metal</a> convient à la première cible. Une <a href="https://docs.godotengine.org/en/stable/tutorials/export/exporting_for_web.html">version web Godot</a> demanderait une passe dédiée de rendu et de compatibilité. Le format des plans reste indépendant du moteur graphique.</p>
 <h3>Une limite de dépense stricte</h3>
-<p>Prévoir une connexion facultative avec <a href="https://developers.openai.com/siwc/token-sharing-open-source">ChatGPT pour les applications admissibles</a>. Vérifier les <a href="https://help.openai.com/en/articles/20001542-using-your-chatgpt-plan-in-other-apps-and-sites">plafonds du compte</a>. Sur un compte personnel compatible, garder la limite de MapZero sous 100 % et désactiver le recours aux crédits après épuisement. Si la gratuité au-delà du forfait est incertaine, garder le mode automatique désactivé.</p>
+<p>Prévoir une connexion facultative avec <a href="https://developers.openai.com/siwc/token-sharing-open-source">ChatGPT pour les applications admissibles</a>. Vérifier les <a href="https://help.openai.com/en/articles/20001542-using-your-chatgpt-plan-in-other-apps-and-sites">plafonds du compte</a>. Sur un compte personnel compatible, garder la limite de Plop Town sous 100 % et désactiver le recours aux crédits après épuisement. Si la gratuité au-delà du forfait est incertaine, garder le mode automatique désactivé.</p>
 <p>Pour <a href="https://support.claude.com/en/articles/13189465-log-in-to-your-claude-account">Claude</a> ou une édition sans intégration, le joueur peut copier un résumé de partie dans son assistant puis importer les propositions. Hors ligne, le conseil utilise des propositions déjà validées, puis des scénarios écrits à l’avance. Aucun relais payant.</p>
 <h3>Avant la bêta</h3>
 <p><strong>Premier test.</strong> Sur une petite rive, faire grandir une bibliothèque, retirer la case centrale, obtenir une cour, annuler et retrouver exactement la terrasse. Vérifier les accès, même au bord d’un jardin et sur une pente.</p>
@@ -87,5 +87,5 @@
 <p><strong>Troisième test.</strong> Aller de l’école à la première impression. Couper la connexion au moment du conseil, différer le vote et recharger la partie. Vérifier que le papier ne peut être dépensé deux fois et que le même journal redonne le même bilan.</p>
 </section>
 </main>
-<footer>MapZero &nbsp; / &nbsp; Étude visuelle · Aucun moteur de jeu intégré<a href="#haut">Revenir au début ↑</a></footer>
+<footer>Plop Town &nbsp; / &nbsp; Étude visuelle · Aucun moteur de jeu intégré<a href="#haut">Revenir au début ↑</a></footer>
 </html>

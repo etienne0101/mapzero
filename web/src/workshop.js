@@ -12,24 +12,45 @@ const plans={
 }
 export async function workshop(initial){
  const {village}=await import('./village.js')
+ if(document.querySelector('.studio'))return
  const root=document.createElement('div')
  root.className='studio'
- const options=Object.keys(plans).map(k=>'<option>'+k+'</option>').join('')+
+ const options=Object.keys(plans).map(k=>'<option value="'+k+'">'+k+'</option>').join('')+
   [['Jardins',gardens],['Monuments',monuments]].map(([name,list])=>'<optgroup label="'+name+'">'+Object.entries(list).map(([id,title])=>'<option value="'+id+'">'+title+'</option>').join('')+'</optgroup>').join('')
  root.innerHTML=`<div class="preview"></div><header><h1>Atelier d’architecture</h1>
  <select aria-label="Style">${Object.entries(styles).map(([id,t])=>'<option value="'+id+'">'+t.name+'</option>').join('')}</select>
  <select aria-label="Plan">${options}</select>
- <select aria-label="Emprise" hidden><option value="compare">Comparer les tailles</option>${[[1,1],[2,2],[2,3],[3,4],[4,4],[5,5],[8,8],[10,10],[12,12],[15,12]].map(([w,d])=>'<option value="'+w+'x'+d+'">'+w+' × '+d+' · '+w*d+' case'+(w*d>1?'s':'')+'</option>').join('')}</select><button>Retour au jeu</button></header>
+ <select aria-label="Emprise" hidden><option value="compare">Comparer les tailles</option>${[[1,1],[2,2],[2,3],[3,4],[4,4],[5,5],[8,8],[10,10],[12,12],[15,12]].map(([w,d])=>'<option value="'+w+'x'+d+'">'+w+' × '+d+' · '+w*d+' case'+(w*d>1?'s':'')+'</option>').join('')}</select><button type="button" class="exit-workshop">Retour au jeu</button></header>
  <div class="notes">Aperçu libre · Gauche pour bâtir ou surélever · Droit pour retirer · Glisser pour déplacer ou pivoter · Molette pour zoomer</div>`
+ const previous=document.activeElement
+ const background=[...document.querySelectorAll('body > :is(main,header,aside,section):not([inert])')]
+ let view
+ function escape(event){
+  if(event.key==='Escape'){event.preventDefault();event.stopPropagation();close()}
+ }
+ function close(){
+  document.removeEventListener('keydown',escape,true)
+  try{view?.dispose()}finally{
+   root.remove()
+   for(const element of background)element.inert=false
+   previous?.focus()
+  }
+ }
+ const exit=root.querySelector('.exit-workshop')
+ exit.onclick=close
+ document.addEventListener('keydown',escape,true)
+ for(const element of background)element.inert=true
  document.body.append(root)
+ exit.focus()
+ try{
  const [palette,plan,size]=root.querySelectorAll('select')
  const notes=root.querySelector('.notes'),help=notes.textContent
  size.value='5x5'
- palette.value=initial;plan.value='Angle'
+ palette.value=initial;plan.value='Cour fleurie'
  const field={water:new Uint8Array(ids.length),h:new Float32Array(ids.length),cover:new Uint8Array(ids.length)}
- const camp={center:[0,47],cells:{},field,site:shape(field,defaults),style:initial}
+ const camp={name:"Workshop",stock:[0,0,0,0,0],books:0,plans:[],pop:0,gridVersion:3,center:[7.5,48.5],cells:{},field,site:shape(field,defaults),style:initial}
  const game=newGame();game.camps.push(camp)
- const view=village(root.firstChild,camp,(i,grid,edge,_,erase)=>{
+ view=village(root.firstChild,camp,(i,grid,edge,_,erase)=>{
   if(camp.demo||i<0||!view.grid.lots[i]?.open||camp.cells[i]?.zone!=null)return
   if(erase)build(game,camp,i,'remove',false,grid,edge)
   else if(!camp.cells[i])camp.cells[i]={id:plan.value==='Bocage'?'pasture':plan.value==='Université'?'college':plan.value==='Forteresse'?'fortress':plan.value==='Château'?'castle':plan.value==='Manoir'?'manor':'home',h:1}
@@ -155,6 +176,6 @@ export async function workshop(initial){
  }
  size.onchange=reset
  palette.onchange=()=>{camp.style=palette.value;view.redraw()}
- root.querySelector('button').onclick=()=>{view.dispose();root.remove()}
  reset()
+ }catch(error){close();throw error}
 }

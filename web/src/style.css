@@ -637,3 +637,30 @@ dialog.feedback{width:min(440px,95vw);padding:20px}
 .weather select{max-width:70%}
 
 .weather .fog{width:17px;height:17px;cursor:pointer}
+
+/* Keep the workshop controls separate from the simulation HUD. */
+body > .studio {position:fixed;inset:0;z-index:1000;isolation:isolate;background:#cedbca}
+.studio .preview {background:linear-gradient(#cadfdf,#dfdfba)}
+.studio header,.studio .notes {z-index:2;background:#fff9ec;color:#393927;border:1px solid #87795a55;box-shadow:0 4px 18px #38372221}
+.studio header {display:flex;align-items:center;gap:8px;padding:8px;max-width:calc(100vw - 20px)}
+.studio header select {color:#393927;background:#f2ebdc;border:1px solid #d7cfbd;border-radius:8px;min-height:36px}
+.studio header .exit-workshop {background:#285e50;color:#fffdf4;border-radius:8px;padding:10px 14px}
+.studio .notes {max-width:min(90vw,640px);text-align:center;pointer-events:none}
+.studio .preview .movement {display:none}
+body.mapless aside {overflow-y:auto}
+.atlas-help {margin:10px 0;font-size:14px;line-height:1.45;overflow-wrap:anywhere}
+.atlas-help a {text-decoration:underline;color:inherit}
+.atlas-help ol {padding-left:20px}
+.atlas-help input {width:100%;margin-bottom:8px}
+aside .restore {margin-top:8px}
+.save-tools {flex-wrap:wrap}
+.save-tools .restore {width:auto}
+@media (max-width:650px) {
+ .studio header {width:calc(100vw - 20px)}
+ .studio header select {flex:1;max-width:46%!important}
+ .studio header .exit-workshop {width:100%}
+}
+
+aside .guide {display:inline-block;color:inherit;text-decoration:underline;text-underline-offset:3px;font-size:13px;padding:5px 0}
+aside .guide:focus-visible {outline:2px solid currentColor;outline-offset:3px}
+.brand {white-space:nowrap}

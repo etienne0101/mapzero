@@ -42,7 +42,7 @@ var plans_button
 
 func _ready():
  testing="--test" in OS.get_cmdline_user_args()
- get_window().title="MapZero · Atelier des quinze plans"
+ get_window().title="Plop Town · Atelier des quinze plans"
  Engine.max_fps=60
  add_child(ui)
  ui.add_child(globe)

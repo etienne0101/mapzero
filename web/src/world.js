@@ -1,3 +1,4 @@
+import {keySlot,personalStyle} from './atlasKey.js'
 import {voyages} from './fleet.js'
 import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
@@ -17,7 +18,11 @@ function boatIcon(){
  return x.getImageData(0,0,w,h)
 }
 export async function globe(onPick,onZoom,onCamp){
- const style=await json(import.meta.env.VITE_MAPTILER_STYLE)
+ const key=sessionStorage.getItem(keySlot)
+ const preset=import.meta.env.VITE_MAPTILER_STYLE
+ if(!key&&!preset)throw Error('No atlas configured')
+ const style=key?personalStyle(key):await json(preset)
+ if(key)await Promise.all(Object.values(style.sources).map(source=>json(source.url)))
  const keep=['Background','Glacier','Scrub','Wood','Forest','Grass','Sand','Hillshade','Contour','Contour index','Waterway','Waterway intermittent','Water','Water intermittent','Reef']
  style.layers=style.layers.filter(l=>keep.includes(l.id))
  for(const l of style.layers){
@@ -85,7 +90,7 @@ export async function globe(onPick,onZoom,onCamp){
   if(active&&map.getZoom()>8&&!map.getTerrain())map.setTerrain({source:'elevation',exaggeration:1})
   if(active&&map.getZoom()<7&&map.getTerrain())map.setTerrain(null)
  })
- map.on('error',e=>{if([401,402,403,429].includes(e.error?.status))queueMicrotask(()=>onZoom(-1))})
+ map.on('error',e=>{if([401,402,403,429].includes(e.error?.status))queueMicrotask(()=>onZoom(-1,e.error.status))})
  const empty={type:'FeatureCollection',features:[]}
  map.once('load',()=>{
   active=true

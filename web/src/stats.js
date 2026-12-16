@@ -56,9 +56,9 @@ export function statistics(g,dialog,current,esc){
  const sum=k=>rows.reduce((n,r)=>n+k(r),0)
  const cell=v=>'<td>'+v+'</td>'
  const table='<table><thead><tr><th>Camp</th><th>Habitants</th><th>Logements</th><th>Emplois</th><th>Sans-logis</th><th>Notables</th><th>Production par jour</th></tr></thead><tbody>'+
-  rows.map(({c,s,income})=>'<tr'+(c===current?' class="active"':'')+'><th>'+esc(c.name)+'</th>'+cell(c.pop)+cell(s.housing)+cell(s.demand)+cell(s.unhoused||'—')+
-   cell(s.elite.demand||s.elite.supply?s.elite.supply+' / '+s.elite.demand:'—')+cell(income.map((v,j)=>v?glyphs[j]+' '+v:'').filter(Boolean).join('  ')||'—')+'</tr>').join('')+
-  '</tbody>'+(rows.length>1?'<tfoot><tr><th>Total</th>'+cell(sum(r=>r.c.pop))+cell(sum(r=>r.s.housing))+cell(sum(r=>r.s.demand))+cell(sum(r=>r.s.unhoused)||'—')+cell(sum(r=>r.s.elite.supply)+' / '+sum(r=>r.s.elite.demand))+
+  rows.map(({c,s,income})=>'<tr'+(c===current?' class="active"':'')+'><th>'+esc(c.name)+'</th>'+cell(c.pop)+cell(s.housing)+cell(s.demand)+cell(s.unhoused||'·')+
+   cell(s.elite.demand||s.elite.supply?s.elite.supply+' / '+s.elite.demand:'·')+cell(income.map((v,j)=>v?glyphs[j]+' '+v:'').filter(Boolean).join('  ')||'·')+'</tr>').join('')+
+  '</tbody>'+(rows.length>1?'<tfoot><tr><th>Total</th>'+cell(sum(r=>r.c.pop))+cell(sum(r=>r.s.housing))+cell(sum(r=>r.s.demand))+cell(sum(r=>r.s.unhoused)||'·')+cell(sum(r=>r.s.elite.supply)+' / '+sum(r=>r.s.elite.demand))+
    cell(keys.map((_,j)=>sum(r=>r.income[j])).map((v,j)=>v?glyphs[j]+' '+v:'').filter(Boolean).join('  '))+'</tr></tfoot>':'')+'</table>'
  const order=current?[current,...g.camps.filter(c=>c!==current)]:g.camps
  dialog.className='stats'

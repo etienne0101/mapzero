@@ -1,0 +1,46 @@
+import {ids} from './land.js'
+import {townMesh} from './mesh.js'
+import {migrate,validate,production} from './game.js'
+
+export function revive(k,v){
+ if(!Array.isArray(v))return v
+ if(['mask','water','cover','ground'].includes(k))return Uint8Array.from(v)
+ return k==='h'?Float32Array.from(v):v
+}
+
+const record=v=>v!==null&&typeof v==='object'&&!Array.isArray(v)
+const vector=(a,n)=>Array.isArray(a)&&a.length===n&&a.every(Number.isFinite)
+function requireValid(ok){
+ if(!ok)throw Error('Invalid Plop Town save')
+}
+
+export function readSave(text){
+ const game=JSON.parse(text,(k,v)=>{
+  requireValid(!['__proto__','constructor','prototype'].includes(k)&&!/[<>"\x00-\x1f]/.test(k))
+  if(typeof v==='string'&&!['name','letter'].includes(k))requireValid(!/[<>"]/.test(v))
+  return v
+ })
+ requireValid(record(game)&&Number.isSafeInteger(game.day)&&game.day>=1&&Array.isArray(game.camps)&&vector(game.stock,5)&&record(game.rules)&&record(game.rates))
+ for(const c of game.camps){
+  requireValid(typeof c.name==='string'&&vector(c.center,2)&&record(c.cells)&&Number.isFinite(c.pop)&&Array.isArray(c.site?.bridges))
+  requireValid(vector(game.rates[c.site.region],5)&&Number.isInteger(c.site.anchor)&&c.site.mask?.[c.site.anchor])
+  requireValid(c.stock==null||vector(c.stock,5))
+  for(const a of [c.field?.h,c.field?.water,c.field?.cover,c.site.mask,c.field?.ground??c.field.cover])requireValid(vector(a,ids.length))
+  requireValid(c.site.mask.some(Boolean))
+  const limit=c.gridVersion>=2?townMesh(structuredClone(c),c.gridVersion===2).lots.length:ids.length
+  for(const [index,cell] of Object.entries(c.cells)){
+   requireValid(/^\d+$/.test(index)&&Number(index)<limit&&typeof cell?.id==='string')
+  }
+ }
+ for(const key of ['roads','shipping','trails','transit','mail'])requireValid(game[key]==null||Array.isArray(game[key]))
+ for(const route of [...game.roads??[],...game.shipping??[],...game.trails??[]]){
+  requireValid(game.camps[route.a]&&game.camps[route.b])
+ }
+ const restored=migrate(JSON.parse(text,revive))
+ for(const [id,item] of Object.entries(restored.catalog)){
+  requireValid(/^[a-zA-Z0-9_-]+$/.test(id)&&typeof item?.name==='string'&&vector(item.cost,5))
+ }
+ requireValid(!validate(restored))
+ for(const c of restored.camps)requireValid(vector(production(restored,c),5))
+ return restored
+}

@@ -1,0 +1,51 @@
+// Check public files after Vite builds, without launching a browser or loading maps.
+import assert from 'node:assert/strict'
+import {existsSync,readFileSync} from 'node:fs'
+import {join} from 'node:path'
+
+const dir=process.argv[2]??'dist'
+const read=path=>readFileSync(join(dir,path),'utf8')
+const sitemap=read('robots.txt').match(/^Sitemap: (https:\/\/\S+)$/m)?.[1]
+assert.ok(sitemap)
+const origin=new URL(sitemap).origin
+const urls=[...read(new URL(sitemap).pathname).matchAll(/<loc>([^<]+)<\/loc>/g)].map(m=>m[1])
+assert.deepEqual(urls.sort(),['/','/about/','/fr/','/guide/'].map(path=>origin+path))
+const titles=new Set(), descriptions=new Set()
+for(const url of urls){
+ const html=read(new URL(url).pathname+'index.html')
+ const title=html.match(/<title>([^<]+)<\/title>/)?.[1]
+ const meta=key=>html.match(new RegExp('<meta (?:property|name)="'+key+'" content="([^"]+)"'))?.[1]
+ assert.ok(title?.includes('Plop Town')&&meta('description'),url)
+ titles.add(title)
+ descriptions.add(meta('description'))
+ assert.equal(html.match(/<link rel="canonical" href="([^"]+)"/)?.[1],url)
+ assert.equal(meta('og:url'),url)
+ assert.equal(meta('og:title'),title)
+ assert.equal(meta('og:image'),origin+'/plop-town-harbour.jpg')
+ assert.ok(readFileSync(join(dir,'plop-town-harbour.jpg')).length>0)
+ assert.equal(meta('twitter:image'),meta('og:image'))
+ assert.ok(!html.includes('noindex')&&html.includes('<h1>'))
+ const data=JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1])
+ assert.equal(data.url,url)
+ assert.equal(data['@type'],url===origin+'/'?'VideoGame':url===origin+'/about/'?'AboutPage':'WebPage')
+ assert.equal(origin,'https://plop.town')
+ assert.ok(!html.includes('\u2014'))
+ if(url===origin+'/'){
+  assert.equal(data.sameAs,'https://github.com/etienne0101/plop.town')
+  assert.equal(data.license,'https://www.gnu.org/licenses/gpl-3.0.html')
+ }
+ for(const [,href] of html.matchAll(/(?:href|src)="([^"]+)"/g)){
+  const target=new URL(href,url)
+  if(target.origin!==origin)continue
+  const path=target.pathname
+  assert.ok(existsSync(join(dir,path,path.endsWith('/')?'index.html':'')),href)
+ }
+ if(url===origin+'/guide/'||url===origin+'/fr/'){
+  for(const [lang,path] of [['en','/guide/'],['fr','/fr/']]){
+   assert.ok(html.includes('hreflang="'+lang+'" href="'+origin+path+'"'))
+  }
+ }
+ console.log('Verified',url)
+}
+assert.equal(titles.size,urls.length)
+assert.equal(descriptions.size,urls.length)

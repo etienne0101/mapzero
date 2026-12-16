@@ -1,9 +1,3 @@
 #!/bin/zsh
-set -e
-cd "${0:A:h}/web"
-export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
-if curl -fsS http://127.0.0.1:5180/ 2>/dev/null | grep -q 'MapZero • Atlas'; then
- open http://127.0.0.1:5180/
-else
- npm run dev -- --port 5180 --strictPort --open
-fi
+# Compatibility entry point for existing Finder shortcuts.
+exec "${0:A:h}/Plop Town Web.command" "$@"

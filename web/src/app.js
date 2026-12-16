@@ -1,3 +1,5 @@
+import {readSave,revive} from './saves.js'
+import {keySlot} from './atlasKey.js'
 import {insights,feedbackControls} from './insights.js'
 import {terrainPicker} from './localLand.js'
 import {modules,garrison} from './defence.js'
@@ -25,6 +27,8 @@ import {shape,overlaps,extendToward,enlarge} from './land'
 import {initial,migrate,keys,capacity,production,build,reason,advance,population,bounds,applyRules,quoteLine,removeCamp} from './game'
 const $=q=>document.querySelector(q)
 const layer=$('aside'),tools=$('#tools'),dock=$('#dock'),dialog=$('#editor')
+const welcome=layer.innerHTML
+const guide=(english?'<a class="guide" href="/guide/">How to play Plop Town</a>':'<a class="guide" href="/fr/">Guide de Plop Town</a>')+' · <a class="guide" href="/about/'+(english?'':'#fr')+'">'+(english?'Our story':'Le projet')+'</a>'
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
 const num=n=>n.toLocaleString(language,{maximumFractionDigits:2})
 const labels=['Bois','Pierre','Briques','Fer','Or']
@@ -33,10 +37,11 @@ const relays=[['Étang',1.304,47.5833],['Forêt',1.2795,47.578]]
 const island=[1.3165,47.5741]
 const presets=[['Val du Pô',10.32,45.12],['Saint-Laurent',-73.57,45.52],['Nil',31.25,30.05],['Loire',1.33,47.58]]
 const btn=(act,text,cl='',attrs='')=>'<button data-act="'+act+'" class="'+cl+'" '+attrs+'>'+text+'</button>'
+const english=language==='en'
+const restoreButton=()=>btn('restore',english?'Open a save (.json)':'Ouvrir une sauvegarde (.json)','full restore','type="button"')
 const trial=new URLSearchParams(location.search).has('essai')
 const storage=trial?sessionStorage:localStorage
 const store='mapzero.solo.1'
-const revive=(k,v)=>['mask','water','cover','ground'].includes(k)?Uint8Array.from(v):k==='h'&&Array.isArray(v)?Float32Array.from(v):v
 const g=migrate(JSON.parse(storage.getItem(store)||'null',revive)??initial())
 localize(g)
 const metrics=insights({token:trial?'':import.meta.env.VITE_POSTHOG_TOKEN,region:import.meta.env.VITE_POSTHOG_REGION,
@@ -49,8 +54,24 @@ document.addEventListener('change',e=>{
 })
 let offline=new URLSearchParams(location.search).has('local')||sessionStorage.getItem('mapzero.offline')==='1'
 const local=c=>c.generated?Object.keys(styles):options(c.code,c.center[1])
-function withoutAtlas(){
+let atlasStatus=Number(sessionStorage.getItem('mapzero.status'))
+function atlasHelp(){
+ const limited=[402,429].includes(atlasStatus)
+ const message=limited?(english?'MapTiler request limit reached.':'Limite de requêtes MapTiler atteinte.'):
+ [401,403].includes(atlasStatus)?(english?'Key or website not authorized.':'Clé ou domaine non autorisé.'):
+ atlasStatus?(english?'Globe unavailable.':'Globe indisponible.'):''
+ return (message?'<p role="status">'+message+' '+(english?'Your camps are still available.':'Tes camps restent accessibles.')+'</p>':'')+
+ '<details class="atlas-help"><summary>'+(english?'Use my MapTiler key':'Utiliser ma clé MapTiler')+'</summary>'+
+ '<ol><li><a target="_blank" rel="noopener noreferrer" href="https://cloud.maptiler.com/account/keys/">'+(english?'Sign in or create an account':'Se connecter ou créer un compte')+' ↗</a></li><li>'+
+ (english?'Choose New key. Allow this origin':'Choisis New key. Autorise cette origine')+' <code>'+esc(location.origin)+'</code></li><li>'+
+ (english?'Paste the public API key only. This tab will use your quota.':'Colle uniquement la clé API publique. Cet onglet utilisera ton quota.')+'</li></ol>'+
+ '<input id="atlas-key" type="password" autocomplete="off" spellcheck="false" aria-label="MapTiler API key" placeholder="MapTiler API key">'+
+ btn('connect',english?'Open globe':'Ouvrir le globe','full gold')+'</details>'+
+ (sessionStorage.getItem(keySlot)?btn('forget',english?'Forget my key':'Oublier ma clé','sub'):'')
+}
+function withoutAtlas(status=0){
  if(offline)return
+ atlasStatus=status;sessionStorage.setItem('mapzero.status',String(status))
  offline=true
  sessionStorage.setItem('mapzero.offline','1')
  world?.dispose();world=null
@@ -228,9 +249,39 @@ function serialize(){
 function download(){
  const url=URL.createObjectURL(new Blob([serialize()],{type:'application/json'}))
  const a=document.createElement('a')
- a.href=url;a.download='MapZero-'+new Date().toISOString().slice(0,10)+'-D'+g.day+'.json'
+ a.href=url;a.download='Plop-Town-'+new Date().toISOString().slice(0,10)+'-D'+g.day+'.json'
  a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)
  unexported=false
+}
+function openSave(){
+ const input=document.createElement('input')
+ input.type='file';input.accept='.json,application/json'
+ input.onchange=async()=>{
+  const file=input.files[0]
+  if(!file)return
+  let text,next
+  try{
+   if(file.size>32*1024*1024)throw Error()
+   text=await file.text()
+   next=readSave(text)
+  }catch{
+   alert(english?'Invalid or incompatible Plop Town save. Your game is unchanged.':'Sauvegarde Plop Town invalide ou incompatible. Ta partie reste intacte.')
+   return
+  }
+  const summary=(english?'Day ':'Jour ')+next.day+' · '+next.camps.map(c=>c.name).join(', ')
+  if(g.camps.length){
+   if(!confirm(summary+'\n'+(english?'Replace this game? A copy of the current game will download first.':'Remplacer cette partie ? Une copie de la partie actuelle sera téléchargée avant.')))return
+   download()
+  }
+  try{storage.setItem(store,JSON.stringify(JSON.parse(text)))}
+  catch{alert(english?'Not enough storage. Your game is unchanged.':'Stockage insuffisant. Ta partie reste intacte.');return}
+  reloading=true;clearTimeout(saving)
+  storage.removeItem(viewKey)
+  // The game may fill the quota. A missing view still opens the camp list.
+  try{if(next.camps.length===1)storage.setItem(viewKey,JSON.stringify({camp:0}))}catch{}
+  location.reload()
+ }
+ input.click()
 }
 function leaveCamp(){
  saveNow();remember()
@@ -248,6 +299,7 @@ function leaveCamp(){
  })
 }
 function saveNow(){
+ if(reloading)return
  clearTimeout(saving);saving=0
  try{
   storage.setItem(store,serialize())
@@ -321,13 +373,13 @@ function render(){
  }
  document.body.classList.remove('explore','extras-open')
  dock.innerHTML=''
- tools.innerHTML=btn('atlasMenu','☰','atlas-menu','aria-label="Afficher les outils" aria-expanded="'+document.body.classList.contains('atlas-open')+'"')+btn('studio','Atelier')+btn('globe','◎ Terre')+btn('slope','△ Relief')+btn('contours','≋ Courbes')
+ tools.innerHTML=btn('atlasMenu','☰','atlas-menu','aria-label="Afficher les outils" aria-expanded="'+document.body.classList.contains('atlas-open')+'"')+btn('studio','Atelier')
  const camps=g.camps.map((c,i)=>'<div class="camprow">'+btn('camp:'+i,esc(c.name)+'<span>'+c.pop+' hab.  ↗</span>','camp')+btn('drop:'+i,icon('remove',17),'drop','title="Supprimer '+esc(c.name)+'" aria-label="Supprimer '+esc(c.name)+'"')+'</div>').join('')
  let block='<small class="kicker">ATLAS TERRESTRE　 /　 SOLO</small><h1>'+(count?'Mes camps':'Premier camp')+'</h1>'+(count?'<details class="camp-list"><summary>Choisir un camp · '+count+'</summary>'+camps+'</details>':'')+(count?btn('stats',icon('overview',16)+' Statistiques des camps','full stats-open'):'')
  if(!count)block=''
  if(offline&&!busy){
   tools.innerHTML=''
-  layer.innerHTML=block+'<h2>Jouer sans carte</h2><div class="local-start"><input id="name" maxlength="27" aria-label="Nom du camp" value="Camp '+(count+1)+'"><button data-create class="gold full" '+(needed?'disabled':'')+'>Établir le camp  →</button></div>'+(needed?'<p>Encore '+needed+' habitants pour fonder un autre camp.</p>':'')+(count?day:'')+btn('retry','Revenir au globe','sub')
+  layer.innerHTML=block+restoreButton()+atlasHelp()+'<h2>Jouer sans carte</h2><div class="local-start"><input id="name" maxlength="27" aria-label="Nom du camp" value="Camp '+(count+1)+'"><button data-create class="gold full" '+(needed?'disabled':'')+'>Établir le camp  →</button></div>'+(needed?'<p>Encore '+needed+' habitants pour fonder un autre camp.</p>':'')+(count?day:'')+btn('retry','Revenir au globe','sub')+guide
   terrainPicker(layer.querySelector('.local-start'),language,land=>{
    try{proposal={...land,site:shape(land.field,g.rules)};found()}
    catch(error){say(error.message)}
@@ -345,17 +397,17 @@ function render(){
    block+=info('Surface après extension',num(site.area)+' km²')+info('Or disponible',proposal.owner.stock[4])+btn('buy','Agrandir · '+g.rules.goldCost+' or','gold full',proposal.owner.stock[4]<g.rules.goldCost?'disabled':'')+btn('return','Annuler','sub')
    layer.innerHTML=block;return
   }
-  if(site)block+='<details class="terrain-info"><summary>Terrain et architecture</summary>'+info('Surface utile',num(site.area)+' km²')+info('Architecture',styles[local(proposal)[0]].name)+info('Milieu',site.region)+info('Paysage',landscape(proposal).name)+info('Altitude',Math.round(site.min)+' – '+Math.round(site.max)+' m')+info('Pente moyenne',num(site.slope)+' %')+info('Ponts automatiques',site.bridges.length)+'</details><input id="name" maxlength="27" aria-label="Nom du camp" value="Camp '+(count+1)+'">'+btn('found','Établir le camp  →','gold full',needed?'disabled':'')
+  if(site)block+='<details class="terrain-info"><summary>Terrain et architecture</summary>'+info('Surface utile',num(site.area)+' km²')+info('Architecture',styles[local(proposal)[0]].name)+info('Milieu',site.region)+info('Paysage',landscape(proposal).name)+info('Altitude',Math.round(site.min)+' | '+Math.round(site.max)+' m')+info('Pente moyenne',num(site.slope)+' %')+info('Ponts automatiques',site.bridges.length)+'</details><input id="name" maxlength="27" aria-label="Nom du camp" value="Camp '+(count+1)+'">'+btn('found','Établir le camp  →','gold full',needed?'disabled':'')
   else block+='<p class="error">'+esc(proposal.error)+'</p>'+btn('local','Jouer sans carte','full')
   block+=btn('cancel','Autre emplacement','sub')
  }else{
-  if(!count&&zoom>=0)block='<h1>Choisissez le lieu de votre premier camp.</h1>'
+  if(!count&&zoom>=0)block=english?welcome:'<h1>Plop Town</h1><p>Un jeu de construction tranquille pour les amoureux des cartes. Gratuit et open source.</p><p>Choisis un lieu sur le globe pour commencer.</p>'+guide
   else block+='<p>'+(zoom<0?'Accès MapTiler refusé. Vérifie la clé et les domaines autorisés.':zoom<10.5?'Clique sur le globe pour te rapprocher, ou explore une région ci-dessous.':'Clique sur une terre pour tracer une zone d’environ '+num(g.rules.area)+' km².')+'</p>'
   block+='<details class="locations"><summary>Explorer des régions</summary>'+btn('local','Jouer sans carte','full')+'<div class="regions">'+presets.map(([name],i)=>btn('preset:'+i,name+' ↗')).join('')+'</div>'+btn('island','Île de Loire · site à deux bras','full')+'<div class="relays"><small>Deux sites proches pour essayer la poste</small><div class="regions">'+relays.map(([name],i)=>btn('relay:'+i,name+' ↗')).join('')+'</div></div></details>'
  }
  if(needed)block+='<p>Encore '+needed+' habitants pour fonder un autre camp.</p>'
- if(count)block+=day
- layer.innerHTML=block
+ if(count)block+=day+guide
+ layer.innerHTML=block+(!busy&&!proposal?restoreButton():'')
 }
 function costMarkup(b){
  return b.cost.map((v,j)=>v?'<span class="cost" title="'+labels[j]+'">'+resource(j)+v+'</span>':'').join('')||'Gratuit'
@@ -381,7 +433,7 @@ async function pick(center,style){
   proposal={site,center,field,code}
   world.show(site,center)
   world.map.easeTo({center,zoom:14,duration:750})
- }catch(e){if(token===request){if([401,402,403,429].includes(e.status))return withoutAtlas();proposal={center,error:e.message}}}
+ }catch(e){if(token===request){if([401,402,403,429].includes(e.status))return withoutAtlas(e.status);proposal={center,error:e.message}}}
  finally{if(token===request){busy=false;render()}}
 }
 async function found(){
@@ -482,7 +534,7 @@ document.addEventListener('click',async e=>{
  }
  case 'studio':{
   const {workshop}=await import('./workshop.js')
-  return workshop(current?.style||(current?local(current)[0]:'alsace'))}
+  try{await workshop(current?.style||(current?local(current)[0]:'alsace'))}catch{say(english?'Workshop unavailable':'Atelier indisponible')}return}
  case 'camp':if(current){model.dispose();current=null}world?.show();return enter(g.camps[id])
  case 'drop':return confirmDrop(+id)
  case 'food':case 'stats':return statistics(g,dialog,current,esc)
@@ -493,12 +545,18 @@ document.addEventListener('click',async e=>{
  }break
  case 'island':if(world){world.map.jumpTo({center:island,zoom:13,pitch:18});pick(island,world.style)}break
  case 'preset':cancel();world?.map.flyTo({center:presets[id].slice(1),zoom:12.5,pitch:20,duration:1500});break
- case 'globe':cancel();world?.map.flyTo({zoom:world.opening,pitch:0,bearing:0,duration:1350});break
- case 'slope':if(world)world.map.easeTo({pitch:world.map.getPitch()>30?0:54,zoom:Math.max(9,world.map.getZoom())});break
- case 'contours':if(world)for(const k of ['Contour','Contour index'])world.map.setLayoutProperty(k,'visibility',world.map.getLayoutProperty(k,'visibility')==='none'?'visible':'none');break
  case 'cancel':cancel();break
  case 'local':withoutAtlas();break
+ case 'restore':return openSave()
+ case 'forget':sessionStorage.removeItem(keySlot);render();break
+ case 'connect':{
+  const key=$('#atlas-key').value.trim()
+  if(!/^[a-zA-Z0-9_-]{8,128}$/.test(key))return say(english?'Paste only the public API key.':'Colle uniquement la clé API publique.')
+  sessionStorage.setItem(keySlot,key)
+  // Continue with the same retry path.
+ }
  case 'retry':
+  atlasStatus=0;sessionStorage.removeItem('mapzero.status')
   offline=false;sessionStorage.removeItem('mapzero.offline')
   zoom=1;render();await loadAtlas();break
  case 'found':return found()
@@ -644,7 +702,7 @@ $('#admin').onclick=()=>{
  const ruleFields=isBridge=>Object.entries(bounds).filter(([id])=>bridges.includes(id)===isBridge).map(([id,[label,...args]])=>'<label>'+label+input(id,g.rules[id],...args)+'</label>').join('')
  const list=Object.entries(g.catalog)
  const reserves=g.camps.length?g.camps:[{stock:g.stock,name:'Départ'}]
- dialog.innerHTML='<form><header><div><small class="kicker">ÉDITEUR LOCAL</small><h1>Réglages du jeu</h1></div><button type="button" id="close">Fermer</button></header><section><h2>Ponts</h2><p>La pente et le choix du matériau concernent les nouveaux ponts routiers et cyclables.</p><div class="grid">'+ruleFields(true)+'</div><h2>Territoires et population</h2><p>Les limites géographiques et la population de départ concernent les prochains camps.</p><div class="grid">'+ruleFields(false)+'</div><p><label>'+check('expandFree',g.expandFree)+' Autoriser les nouveaux camps sans condition</label></p><h2>Réserves locales</h2>'+reserves.map((c,i)=>'<h3>'+esc(c.name)+'</h3><div class="grid">'+keys.map((k,j)=>'<label>'+k+input('stock'+i+'-'+j,c.stock[j],0,1e9)+'</label>').join('')+(g.camps.length?'<label>Livres'+input('books'+i,c.books,0,1e9)+'</label>':'')+'</div>').join('')+'<h2>Rendements régionaux</h2><p>Multiplicateurs appliqués à chaque journée de production.</p><table><tr><th>Région</th>'+keys.map(k=>'<th>'+k+'</th>').join('')+'</tr>'+Object.entries(g.rates).map(([r,values])=>'<tr><th>'+r+'</th>'+values.map((v,j)=>'<td>'+input(r+j,v,0,10,.05)+'</td>').join('')+'</tr>').join('')+'</table><h2>Catalogue de construction</h2><p>Libre ignore les prérequis, mais conserve les coûts. Les cinq colonnes de ressources indiquent le coût par étage. Le rendement est exprimé par jour, avant modulation régionale.</p><table><tr><th>Nom</th><th>Actif</th><th>Libre</th><th>Hab.</th><th>Prérequis</th>'+keys.map(k=>'<th>'+k+'</th>').join('')+'<th>Rendement</th></tr>'+list.map(([id,b])=>'<tr><td><input name="'+id+'" maxlength="25" required value="'+esc(translate(b.name))+'"></td><td>'+check(id+'en',b.enabled)+'</td><td>'+check(id+'open',b.open)+'</td><td>'+input(id+'pop',b.pop)+'</td><td><select name="'+id+'req"><option value="">Aucun</option>'+list.filter(([k])=>k!==id).map(([k,item])=>'<option value="'+k+'" '+(b.requires===k?'selected':'')+'>'+esc(item.name)+'</option>').join('')+'</select></td>'+b.cost.map((v,j)=>'<td>'+input(id+j,v)+'</td>').join('')+'<td>'+(b.yielding?input(id+'rate',b.yielding[1])+' '+keys[b.yielding[0]]:'—')+'</td></tr>').join('')+'</table></section><footer><span></span><button class="gold">Enregistrer les règles</button></footer></form>'
+ dialog.innerHTML='<form><header><div><small class="kicker">ÉDITEUR LOCAL</small><h1>Réglages du jeu</h1></div><button type="button" id="close">Fermer</button></header><section><h2>Ponts</h2><p>La pente et le choix du matériau concernent les nouveaux ponts routiers et cyclables.</p><div class="grid">'+ruleFields(true)+'</div><h2>Territoires et population</h2><p>Les limites géographiques et la population de départ concernent les prochains camps.</p><div class="grid">'+ruleFields(false)+'</div><p><label>'+check('expandFree',g.expandFree)+' Autoriser les nouveaux camps sans condition</label></p><h2>Réserves locales</h2>'+reserves.map((c,i)=>'<h3>'+esc(c.name)+'</h3><div class="grid">'+keys.map((k,j)=>'<label>'+k+input('stock'+i+'-'+j,c.stock[j],0,1e9)+'</label>').join('')+(g.camps.length?'<label>Livres'+input('books'+i,c.books,0,1e9)+'</label>':'')+'</div>').join('')+'<h2>Rendements régionaux</h2><p>Multiplicateurs appliqués à chaque journée de production.</p><table><tr><th>Région</th>'+keys.map(k=>'<th>'+k+'</th>').join('')+'</tr>'+Object.entries(g.rates).map(([r,values])=>'<tr><th>'+r+'</th>'+values.map((v,j)=>'<td>'+input(r+j,v,0,10,.05)+'</td>').join('')+'</tr>').join('')+'</table><h2>Catalogue de construction</h2><p>Libre ignore les prérequis, mais conserve les coûts. Les cinq colonnes de ressources indiquent le coût par étage. Le rendement est exprimé par jour, avant modulation régionale.</p><table><tr><th>Nom</th><th>Actif</th><th>Libre</th><th>Hab.</th><th>Prérequis</th>'+keys.map(k=>'<th>'+k+'</th>').join('')+'<th>Rendement</th></tr>'+list.map(([id,b])=>'<tr><td><input name="'+id+'" maxlength="25" required value="'+esc(translate(b.name))+'"></td><td>'+check(id+'en',b.enabled)+'</td><td>'+check(id+'open',b.open)+'</td><td>'+input(id+'pop',b.pop)+'</td><td><select name="'+id+'req"><option value="">Aucun</option>'+list.filter(([k])=>k!==id).map(([k,item])=>'<option value="'+k+'" '+(b.requires===k?'selected':'')+'>'+esc(item.name)+'</option>').join('')+'</select></td>'+b.cost.map((v,j)=>'<td>'+input(id+j,v)+'</td>').join('')+'<td>'+(b.yielding?input(id+'rate',b.yielding[1])+' '+keys[b.yielding[0]]:'·')+'</td></tr>').join('')+'</table></section><footer><span></span><button class="gold">Enregistrer les règles</button></footer></form>'
  const section=dialog.querySelector('section')
  section.insertAdjacentHTML('afterbegin','<div class="save-tools"><select aria-label="Language" id="language"><option value="en">English</option><option value="fr">Français</option></select><button type="button" id="export">'+(language==='en'?'Export game (.json)':'Exporter la partie (.json)')+'</button></div>')
  $('#language').value=language
@@ -654,6 +712,13 @@ $('#admin').onclick=()=>{
   reloading=true;location.reload()
  }
  $('#export').onclick=download
+ $('#export').insertAdjacentHTML('afterend',restoreButton())
+ if(sessionStorage.getItem(keySlot)){
+  const forget=document.createElement('button')
+  forget.type='button';forget.textContent=english?'Forget MapTiler key':'Oublier la clé MapTiler'
+  forget.onclick=()=>{sessionStorage.removeItem(keySlot);withoutAtlas();forget.remove()}
+  $('#export').after(forget)
+ }
  feedbackControls(section.querySelector('.save-tools'),metrics,language)
  section.classList.add('settings')
  function fold(title){
@@ -703,6 +768,7 @@ $('#admin').onclick=()=>{
 // reload (also after an update of the game) instead of starting on the globe.
 const viewKey='mapzero.view.1'
 function remember(){
+ if(reloading)return
  try{
   const map=world?.map
   storage.setItem(viewKey,JSON.stringify({
@@ -721,7 +787,7 @@ addEventListener('beforeunload',e=>{
 document.addEventListener('visibilitychange',()=>{if(document.hidden){saveNow();remember()}})
 setInterval(remember,4000)
 // Autosave every five minutes, on top of the save after each action.
-setInterval(()=>{saveNow();say('Partie sauvegardée')},300000)
+setInterval(()=>{if(saveNow())say('Partie sauvegardée')},300000)
 // Restoring a saved camp only needs the local terrain and simulation.
 // Defer MapLibre, style and tile requests until the player needs the atlas.
 let atlasRequest
@@ -729,8 +795,8 @@ async function loadAtlas(){
  if(offline)return
  if(world)return world
  if(atlasRequest)return atlasRequest
- atlasRequest=import('./world').then(({globe})=>globe(pick,z=>{
-  if(z<0){withoutAtlas();return}
+ atlasRequest=import('./world').then(({globe})=>globe(pick,(z,status)=>{
+  if(z<0){withoutAtlas(status);return}
   zoom=z
   if(!offline&&!current&&!proposal)render()
  },i=>{world?.show();return enter(g.camps[i])})).then(w=>{
@@ -745,7 +811,7 @@ async function loadAtlas(){
   return w
  }).catch(err=>{
   atlasRequest=null
-  withoutAtlas()
+  withoutAtlas(err.status||-1)
  })
  return atlasRequest
 }

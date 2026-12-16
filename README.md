@@ -1,38 +1,57 @@
-# MapZero · Web
+# Plop Town
 
-Ouvrir **MapZero Web.command** pour la version solo MapLibre. [Guide et paramètres](web/README.md).
+**A laid-back city builder for map lovers. Free and open source.**
 
-# MapZero · prototype Mac
+Choose a place on Earth and build at your own pace. Follow a river with a winding street, put a café on the corner, then sit back and watch the rain. No scores, deadlines or paywalls.
 
-Double-cliquer sur Lancer.command dans le Finder. Le moteur officiel Godot 4.5.1 est dans .runtime/Godot.app sur ce Mac. Il reste hors Git. Pour un autre poste ouvrir jeu/project.godot dans Godot 4.5.1 et lancer la scène principale.
+[Play in your browser](https://plop.town/) · [How to play](https://plop.town/guide/) · [Guide en français](https://plop.town/fr/) · [Contribute](CONTRIBUTING.md)
 
-## Essai
+![Plop Town gameplay showing a waterfront town, a marina and sailing boats](web/public/plop-town-harbour.jpg)
 
-1. Sélectionner Les Rives ou Les Cimes. Les deux groupes de 100 sont jouables à la main. Le groupe change le nom et les toitures.
-2. Faire glisser la Terre, zoomer, cliquer sur une terre émergée. Les raccourcis Pô, St-Laurent et Nil centrent le globe sur trois zones équipées de données locales.
-3. Fonder le village ou ouvrir un camp. Ouvrir **Plans / 15** pour parcourir les propositions avec les flèches. Chaque plan est modifiable. Changer de plan écarte les modifications temporaires. Retour ou Échap restaure le village. Adopter remplace tout le plan et crée une archive avant-plan si le village contenait des constructions. Annuler restaure le plan précédent dans la session.
-4. Utiliser les outils 1 case, 4 en ligne, 2 × 2, 3 × 3 et Anneau. R tourne la rangée. Un clic bâtit, un autre ajoute un étage du même usage, dans la limite de six. Le clic droit enlève un niveau du motif. Un changement d’usage remplace les cases touchées.
-5. Q et E font pivoter la caméra, V bascule entre la vue oblique et la vue plongeante. Glisser pour déplacer, défiler pour zoomer. Le conseil suit la progression école, papeterie et bibliothèque avec des suggestions écrites à l’avance.
-6. Terre ou Échap pour revenir au globe. Deux camps au maximum par partie. Nouvelle partie archive la sauvegarde après confirmation.
+## Let's build the greatest casual city builder ever, together.
 
-### Formes à essayer
+AI makes it easier than ever to build a game and put it up for sale. I’d rather see what happens if a bunch of us put that effort into one game we can all play for free.
 
-- Tracer quatre maisons côte à côte pour réunir les toits, puis cliquer à nouveau pour construire la galerie.
-- Poser un carré plein de 3 × 3. Les terrasses jointives se prolongent. Un escalier cherche un côté libre pour accéder au premier niveau.
-- Ajouter un anneau d’un étage sur la même emprise et avec le même usage. Le centre devient un patio surélevé. Appliquer l’anneau seul sur terrain vide forme une cour au sol.
-- [Voir les 15 plans en images](captures/atelier/Plans.html). Chaque capture vient du moteur.
+I know what a street in my neighbourhood looks like after it rains. You might know how houses sit on a hillside in your hometown, or how fishing boats move in a sheltered bay. Imagine putting all those little observations on the same map.
 
-Sauvegardes sous ~/Library/Application Support/Godot/app_userdata/MapZero/ dans mapzero-1.json. Les archives datées peuvent être restaurées en copiant leur contenu dans ce fichier, jeu fermé.
+You can start with a photo you took, a sketch, a bug report or a few lines of code. Tell us where the detail belongs and what a player would notice.
 
-## Cartographie
+## What can I build?
 
-Le globe orthographique utilise les coordonnées géographiques sur une sphère. Les hauteurs modulent la lumière et la couleur de la mer, sans déformer la sphère. Le bouton Brume active les nuages animés et la brume simulée. Le relief mondial échantillonné tous les 0,088° est indicatif. La couverture en altitude s'arrête à 85° de latitude. Les trois sites préréglés utilisent une interpolation de tuiles de niveau 12 (environ 27 à 33 m par échantillon). Les cases de 5 m sont terrassées et le dénivelé est limité à 10 m autour du centre. Ailleurs, l’atelier est plat. Les cours d’eau restent sur le globe. Leur tracé est généralisé à l’échelle régionale et leur largeur est graphique. Les teintes de végétation sont une interprétation de la couverture naturelle.
+- **On a real map** Choose a stretch of the Loire, a bend in the St Lawrence or a place you know. Shape your streets around slopes and riverbanks.
+- **On generated terrain** Start with a bay, a plain or rolling hills. Try a different regional style without signing up.
+- **In the workshop** Sketch a courtyard, compare rooflines or place a cathedral without changing your saved game.
 
-- [Natural Earth](https://www.naturalearthdata.com/) en domaine public, NE2_50M_SR_W et couches au 1:10 000 000 land, lakes, rivers_lake_centerlines. Les rives larges viennent aussi du masque des terres.
-- [Mapzen Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) via AWS. [Crédits complets des fournisseurs](jeu/atlas/CREDITS.md). Tuiles Terrarium reprojetées et rééchantillonnées. Données embarquées pour une utilisation sans réseau.
-- Pour régénérer l’atlas, extraire les archives Natural Earth dans un dossier avec les 256 tuiles Terrarium mondiales nommées 4-X-Y.png. Exécuter `python3 outils/atlas.py DOSSIER` avec NumPy et Pillow. Les quatre tuiles locales z12 restent dans jeu/atlas.
-- Test de la version de développement sur Mac avec `mkdir -p /private/tmp/mzdata` puis `.runtime/Godot.app/Contents/MacOS/Godot --path jeu --quit-after 200 -- --test`. Vérifier MAPZERO TEST OK et l’absence d’erreur de script. Les captures sont écrites dans /private/tmp/mzdata et la sauvegarde de test est distincte.
+Plop Town is a single-player 3D browser game in English and French. It uses MapLibre GL JS for the globe and Three.js for the town, with data from OpenStreetMap, MapTiler and Natural Earth.
 
-## Limites
+[Report a bug](https://github.com/etienne0101/plop.town/issues/new) · [Suggest a regional detail](https://github.com/etienne0101/plop.town/issues/new) · [Read the design principles](AGENTS.md)
 
-Atelier de construction en grille carrée, sans économie, habitants animés, météo ou IA connectée. Le conseil conserve une décision sans la simuler. Les dessins de concept ne sont pas des captures. Les captures actuelles sont dans captures/atelier. Les anciennes vues restent dans captures/.
+## Run locally
+
+With Node 22.12 or later, run the following from the repository root.
+
+```sh
+cd web
+npm ci
+npm run dev -- --port 5180 --strictPort
+```
+
+Open [localhost](http://127.0.0.1:5180/). Use [generated terrain](http://127.0.0.1:5180/?local) to skip the globe. On a configured Mac, the launcher is `Plop Town Web.command`. Browser saves are specific to the site and browser profile. Export a JSON copy to move a game.
+
+## Help shape the game
+
+A better animation, a regional building detail or a simpler gesture is a welcome contribution. Read [the design principles](AGENTS.md) and [the testing guide](CONTRIBUTING.md).
+
+## License
+
+Original Plop Town source code is licensed under the [GNU General Public License, version 3 only](LICENSE) (GPL-3.0-only). If you distribute a modified build, make the corresponding source available under the same license and preserve the required notices.
+
+Third-party libraries, map data, imagery and services retain their respective licenses and terms. See the [web data credits](web/README.md#landscape-and-data) and [terrain provider credits](jeu/atlas/CREDITS.md). The code license does not grant access to any hosted service or API key.
+
+## Earlier Mac prototype
+
+Open `jeu/project.godot` in Godot 4.5.1 or use `Lancer.command` with a local copy of the engine in `.runtime/Godot.app`. This version has separate saves. Select a group, choose a site and try the [15 plans](captures/atelier/Plans.html). Rotate a row with R, rotate the camera with Q/E, toggle overhead view with V and return with Escape. Left-click to build up to six levels and right-click to remove a level. Adjoining roofs, courtyards and terraces respond to the footprint. The prototype has no simulated economy or weather.
+
+Its orthographic globe uses [Natural Earth](https://www.naturalearthdata.com/) public-domain data and resampled [Mapzen Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) from AWS. See [provider credits](jeu/atlas/CREDITS.md). Global heights are approximate up to 85° latitude. The Po, St Lawrence and Nile presets use zoom 12 terrain with terraced 5 m plots. Other workshops use flat ground.
+
+To regenerate this atlas, extract Natural Earth NE2_50M_SR_W and 1:10m land, lakes and rivers_lake_centerlines alongside all 256 Terrarium tiles named 4-X-Y.png. Run `python3 outils/atlas.py DIRECTORY` with NumPy and Pillow. Keep the four local zoom 12 tiles in jeu/atlas. For the Mac smoke test create /private/tmp/mzdata and run `.runtime/Godot.app/Contents/MacOS/Godot --path jeu --quit-after 200 -- --test`. Expect MAPZERO TEST OK and no script errors.
