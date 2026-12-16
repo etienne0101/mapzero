@@ -6,9 +6,19 @@ Choose a place on Earth and build at your own pace. Follow a river with a windin
 
 [Play in your browser](https://plop.town/) · [How to play](https://plop.town/guide/) · [Guide en français](https://plop.town/fr/) · [Contribute](CONTRIBUTING.md)
 
-![Plop Town gameplay showing a waterfront town, a marina and sailing boats](web/public/plop-town-harbour.jpg)
+![Sailboats and a lighthouse in front of the terracotta roofs of Cassis](web/public/cassis-marina.webp)
 
-## Let's build the greatest casual city builder ever, together.
+*The marina at Cassis, built in Plop Town.*
+
+## From Brittany to Provence
+
+| Snow settling on a square in northern Brittany | Evening light on the amphitheatre in Cassis |
+| --- | --- |
+| ![Snow on slate roofs and the trees around a fountain](screenshots/web/brittany-snow.webp) | ![The cathedral, arcades and amphitheatre at sunset](screenshots/web/cassis-evening.webp) |
+
+These towns were built by a player. The landscape comes from map data, while the streets and buildings reflect the player's choices.
+
+## Contribute a local detail
 
 AI makes it easier than ever to build a game and put it up for sale. I’d rather see what happens if a bunch of us put that effort into one game we can all play for free.
 
