@@ -1,5 +1,17 @@
 // The original market ID is kept for existing saves and trade routes.
 export const shops={
+ doctor:{name:'Médecin',color:0x2d796c,jobs:2},
+ playhouse:{name:'Théâtre',color:0x892c3e,jobs:5},
+ pastry:{name:'Pâtisserie',color:0xb96168,jobs:2},
+ butcher:{name:'Boucherie',color:0x973831,jobs:2},
+ cheese:{name:'Fromagerie',color:0xba852e,jobs:2},
+ parish:{name:'Paroisse',color:0x574d75,jobs:2},
+ abbey:{name:'Abbaye',color:0x74513a,jobs:4},
+ brewery:{name:'Brasserie de bière',color:0x95531e,jobs:4},
+ cellar:{name:'Cave à vin',color:0x653452,jobs:2},
+ distillery:{name:'Distillerie',color:0x406157,jobs:3},
+ brothel:{name:'Maison close',color:0x872e44,jobs:3,discreet:true},
+ fence:{name:'Receleur',color:0x433d35,jobs:1,discreet:true},
  market:{name:'Halles',color:0x225d58,jobs:5},
  grocer:{name:'Marché alimentaire',color:0x597f38,jobs:3},
  bakery:{name:'Boulangerie',color:0xc68633,jobs:2},
@@ -22,6 +34,11 @@ export const hallName=n=>n>=9?'Grandes halles':n>=4?'Halles couvertes':n>=2?'Hal
 // The ground-floor business sets the use of each additional storey.
 // Residential levels, if present, always sit above the commercial levels.
 const uses={
+ doctor:['Cabinet médical','Clinique'],playhouse:['Balcon','Loges'],parish:['Sacristie'],abbey:['Scriptorium','Dortoir'],
+ pastry:['Laboratoire','Salon de thé'],butcher:['Fumoir'],cheese:['Salle d’affinage'],
+ brewery:['Salle des cuves','Malterie'],cellar:['Salon de dégustation'],distillery:['Salle des alambics'],
+ brothel:['Salon privé'],fence:['Réserve'],
+
  market:['Réserve des halles','Galerie marchande','Salle des négociants','Comptoir des guildes','Réserve des étoffes','Bourse des marchands'],
  grocer:['Réserve alimentaire','Comptoir des épices','Entrepôt','Maison de thé','Réserve de fruits secs','Salon de dégustation'],
  bakery:['Fournil','Grenier à farine','Salon de thé','Atelier des pâtissiers','Réserve de grains','Salon des confiseurs'],
@@ -34,7 +51,7 @@ const uses={
  notary:['Salle des actes','Bibliothèque juridique','Cabinet du notaire','Salle des signatures','Archives','Salon des successions']
 }
 export function shopLevel(id,n){
- return n?uses[id][n-1]:shops[id].name
+ return n?uses[id]?.[n-1]??uses[id]?.at(-1)??shops[id].name:shops[id].name
 }
 export function shopTitle(c){
  const n=usableFloors(c)
@@ -45,7 +62,7 @@ export function shopTitle(c){
   jeweler:['Joaillerie','Maison de haute joaillerie'],bank:['Comptoir de banque','Banque centrale'],
   post:['Poste de quartier','Hôtel des postes'],notary:['Étude','Grande étude notariale']
  }
- return !n?'Logement sur porche':n===1?shops[c.id].name:names[c.id][n>=3?1:0]
+ return !n?'Logement sur porche':n===1?shops[c.id].name:names[c.id]?.[n>=3?1:0]??shops[c.id].name
 }
 export function shopFacade(id,j,detail,pane,front){
  const color=shops[id].color,wood=0x67442d,gold=0xe6b962,cream=0xf7e3ba

@@ -3,63 +3,59 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Plop Town | A City Builder We Make Together</title>
-<meta name="description" content="Help build a free and open source city builder. Share the small details that make your hometown feel like home, from local rooflines to the way people move.">
-<meta name="theme-color" content="#153f37">
+<title>About Plop Town</title>
+<meta name="description" content="Plop Town is a free, open source city builder. Anyone can contribute ideas, sketches or code.">
+<meta name="theme-color" content="#f8f0dd">
 <meta name="robots" content="max-image-preview:large">
-<link rel="icon" href="/compass.svg" type="image/svg+xml">
+<link rel="icon" href="/house.svg" type="image/svg+xml">
 <link rel="canonical" href="https://plop.town/about/">
+<link rel="alternate" hreflang="en" href="https://plop.town/about/">
+<link rel="alternate" hreflang="fr" href="https://plop.town/fr/about/">
 <link rel="stylesheet" href="/guide.css">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Plop Town">
 <meta property="og:locale" content="en_CA">
-<meta property="og:title" content="Plop Town | A City Builder We Make Together">
-<meta property="og:description" content="Help build a free and open source city builder. Share the small details that make your hometown feel like home, from local rooflines to the way people move.">
+<meta property="og:title" content="About Plop Town">
+<meta property="og:description" content="Plop Town is a free, open source city builder. Anyone can contribute ideas, sketches or code.">
 <meta property="og:url" content="https://plop.town/about/">
 <meta property="og:image" content="https://plop.town/plop-town-harbour.jpg">
 <meta property="og:image:width" content="1690">
 <meta property="og:image:height" content="960">
 <meta property="og:image:alt" content="A waterfront town with a castle and sailboats in Plop Town">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Plop Town | A City Builder We Make Together">
-<meta name="twitter:description" content="Help build a free and open source city builder. Share the small details that make your hometown feel like home, from local rooflines to the way people move.">
+<meta name="twitter:title" content="About Plop Town">
+<meta name="twitter:description" content="Plop Town is a free, open source city builder. Anyone can contribute ideas, sketches or code.">
 <meta name="twitter:image" content="https://plop.town/plop-town-harbour.jpg">
 <meta name="twitter:image:alt" content="A waterfront town with a castle and sailboats in Plop Town">
 <script type="application/ld+json">{
   "@context": "https://schema.org",
   "@type": "AboutPage",
-  "name": "Plop Town | A City Builder We Make Together",
-  "description": "Help build a free and open source city builder. Share the small details that make your hometown feel like home, from local rooflines to the way people move.",
+  "name": "About Plop Town",
+  "description": "Plop Town is a free, open source city builder. Anyone can contribute ideas, sketches or code.",
   "url": "https://plop.town/about/",
-  "inLanguage": ["en", "fr"],
+  "inLanguage": "en",
   "about": {
     "@id": "https://plop.town/#game",
     "name": "Plop Town",
     "@type": "VideoGame"
   }
 }</script>
+<script>
+function legacyFrenchLink(){
+ if(location.hash==='#fr')location.replace('/fr/about/')
+}
+addEventListener('hashchange',legacyFrenchLink)
+legacyFrenchLink()
+</script>
 </head>
 <body>
-<header><a href="/">Plop Town</a><a href="#fr" lang="fr">Français</a></header>
+<header><a href="/?lang=en"><img src="/house.svg" width="52" height="52" alt="">Plop Town</a><a lang="fr" href="/fr/about/">Français</a></header>
 <main>
-<h1>Let’s build the greatest casual city builder ever, together.</h1>
-<p class="lead">AI makes it easier than ever to make a game and put it up for sale. I’d rather put our ideas into one game that anyone can play for free.</p>
-<p>My favourite part of a city builder is the moment I stop building. I watch someone cross a square, follow a little boat into the harbour or wait for the lights to come on.</p>
-<img src="/plop-town-harbour.jpg" width="1690" height="960" alt="A waterfront town with a castle, a pier and two sailboats in Plop Town">
-<h2>What would you recognise from home?</h2>
-<p>Maybe it’s the shape of the balconies on your street. Maybe it’s where everyone takes shelter when it starts to rain. You know those details better than I do. Tell us about one of them.</p>
-<p>Share an observation, a sketch or a photo you took. If you write code, try bringing one small detail to life. Keep it easy to play, even on an ordinary laptop.</p>
-<nav><a class="play" href="/?lang=en">Play for free</a><a href="https://github.com/etienne0101/plop.town/issues/new">Share an idea</a><a href="https://github.com/etienne0101/plop.town">Source code</a></nav>
-<section lang="fr" id="fr">
-<h2>Et si on créait ensemble le meilleur jeu de construction de ville ?</h2>
-<p>Avec l’IA, beaucoup de gens vont pouvoir créer leur jeu et essayer de le vendre. Moi, j’ai plutôt envie qu’on mette nos idées en commun pour faire un jeu auquel tout le monde pourra jouer gratuitement.</p>
-<p>Ce que je préfère, c’est le moment où j’arrête de construire. Je regarde les gens traverser la place, un bateau rentrer au port ou les fenêtres s’allumer une à une.</p>
-<p>Qu’est-ce qui te ferait reconnaître ta ville au premier coup d’œil ? Un escalier extérieur à Montréal ? La forme des toits de ton quartier ? Raconte-nous ce détail, partage une photo que tu as prise ou propose une animation. On peut contribuer sans savoir coder.</p>
-<nav><a class="play" href="/?lang=fr">Jouer gratuitement</a><a href="https://github.com/etienne0101/plop.town/issues/new">Proposer une idée</a><a href="https://github.com/etienne0101/plop.town">Code source</a></nav>
-</section>
-<footer>
-<h2>Free and open source</h2>
-<p>The original game code is licensed under <a href="https://github.com/etienne0101/plop.town/blob/main/LICENSE">GNU GPLv3</a>. Maps, data and libraries have their own terms. See the <a href="https://github.com/etienne0101/plop.town/blob/main/web/README.md#landscape-and-data">credits</a>.</p>
-<p lang="fr">Le code original du jeu est sous licence GNU GPLv3. Les cartes, données et bibliothèques conservent leurs propres conditions.</p>
-</footer>
-</main></body></html>
+<h1>About Plop Town</h1>
+<p class="lead">What if the work that goes into designing new paywalls went into building a game anyone could help improve?</p>
+<p>Plop Town is free and open source. Anyone can play without an account. Every building and tool is available without a purchase.</p>
+<p>A photo of a roof, a sketch of a square or a few lines of code can help make a region look more like home.</p>
+<nav><a class="play" href="/?lang=en">Play</a><a href="/guide/">Guide</a><a href="https://github.com/etienne0101/plop.town/issues/new">Share an idea</a><a href="https://github.com/etienne0101/plop.town">Source code</a></nav>
+<footer>The original game code is licensed under <a href="https://github.com/etienne0101/plop.town/blob/main/LICENSE">GNU GPLv3</a>. <a href="https://github.com/etienne0101/plop.town/blob/main/web/README.md#landscape-and-data">Maps, data and libraries</a> have their own terms.</footer>
+</main>
+</body></html>

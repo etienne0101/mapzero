@@ -4,17 +4,17 @@
 
 ## Start and resume
 
-Choose a place on the globe, zoom in and select land to survey it. Confirm the camp name. **Next day** advances all camps together. You can build for as long as you like between days. The walking animation has a separate clock.
+Pick a region on the globe, select land to preview a site, then choose **Start camp**. The house tool is ready to use. New camps have enough wood and stone for thirty house blocks, a sawmill, a quarry and twelve dirt paths by default. Scroll or pinch for a closer view. **Reset view** restores the whole globe. **Next day** advances all camps together. You can build for as long as you like between days. The walking animation has a separate clock.
 
 The browser autosaves after actions and every five minutes. Reopen the same site in the same browser profile to resume. Localhost, production, private windows and other devices have separate storage. Use **Settings → Export game (.json)** to keep a copy. Settings for game rules do not create a portable save.
 
-Use **Open a save (.json)** on the start screen or in Settings to choose a previously exported Plop Town file. Only open trusted files. If you have camps, review the incoming day and names before confirming. The game initiates a backup download before replacing the local game. Keep a separate export if downloads are blocked. One camp opens directly. With several camps, choose one from the list. Camera and language are local preferences. Camps contain their terrain and can reopen without the globe. A storage warning means the latest changes may only be in memory. Export before leaving.
+Use **Open a save** on the start screen or in Settings to choose a previously exported Plop Town file. Only open trusted files. If you have camps, review the incoming day and names before confirming. The game initiates a backup download before replacing the local game. Keep a separate export if downloads are blocked. One camp opens directly. With several camps, choose one from the list. Camera and language are local preferences. Camps contain their terrain and can reopen without the globe. A storage warning means the latest changes may only be in memory. Export before leaving.
 
 ## Playing without the globe
 
-Choose the map-free option in the regions menu or visit `/?local`. Pick a country, region, terrain, coastline and architectural style. Generated landscapes use the region for climate and architecture. They are fictional. Generated camps cannot use surveyed cross-camp routes.
+Choose **Create custom terrain** or visit `/?local`. Pick a country, architectural style, terrain and coastline. Local styles appear first. The game uses a representative region in the selected country for climate. The landscape is fictional. Generated camps cannot use surveyed cross-camp routes.
 
-If MapTiler rejects a key, reaches a quota or cannot load the initial style, generated terrain remains available. Retry later or open **Use my MapTiler key**. Sign in on the [API keys page](https://cloud.maptiler.com/account/keys/), choose **New key**, restrict it to the playing origin and paste the public browser key. Never enter a service token. It stays in session storage and uses your own account quota. Forget it in Settings. The personal globe uses public vector and elevation tiles with a simplified style.
+If MapTiler rejects a key, reaches a quota or cannot load the initial style, generated terrain remains available. Retry later or open **Use my MapTiler key**. This option is also available in Settings on the custom terrain screen. Sign in on the [API keys page](https://cloud.maptiler.com/account/keys/), choose **New key**, restrict it to the playing origin and paste the public browser key. Never enter a service token. It stays in session storage and uses your own account quota. Forget it in Settings. The personal globe uses public vector and elevation tiles with a simplified style.
 
 ## Controls
 
@@ -26,6 +26,7 @@ If MapTiler rejects a key, reaches a quota or cannot load the initial style, gen
 | Ctrl/Cmd + Z, Ctrl/Cmd + Shift + Z | Undo or redo the last gesture including cost |
 | Arrow keys, A/D, +/− | Move, rotate and zoom |
 | 1 to 5 | Buildings, streets, shops, gardens and monuments |
+| 6 to 8 | Agriculture, services and production |
 | X, C, Q, T | Toggle street drawing, recenter, next district, territory |
 | P, F | Pause movement or display traffic |
 | Escape | Cancel selection, close an overlay or exit the workshop |
@@ -37,6 +38,10 @@ Drag to pan and right-drag to rotate. Hold Shift to pan during drawing. On touch
 Try a house and a quarry, then advance two days for brickmaking. Production chains include timber, iron and gold. Houses expand capacity and schools accelerate growth. The first expansion normally takes 18 people across camps. Settings can change reserves, costs and prerequisites. A free prerequisite alone does not remove costs.
 
 The workshop is a separate model. Select a plan and style, add or remove floors, compare garden or monument footprints, then use **Return to game** or Escape. In a real camp, changing architecture applies to the whole town.
+
+Use **Gardens** for decks and natural spaces. **Agriculture** groups kitchen gardens, pastures and vines. Grapes count toward the food harvest. The existing climate map and treeline give a broad planting range. Parish churches and abbeys use a country-level architectural default. Unmapped sites and the settings override keep these choices open. The roof forms and market stalls are original interpretations of the existing regional palettes, with no new external assets.
+
+Point-to-point streets can run diagonally. Use X for brush strokes and **Draw** for freehand construction. Select **Night** in Weather to follow evening visitors. A question mark above a guarded business explains how to shelter its entrance. The lane needs four consecutive street tiles with buildings on both sides and the business closing the end.
 
 Matching plots share foundations and roofs. Try a 3 × 3 terrace and raise the perimeter to make a patio. A tall central column can become a turret. Use porch mode to draw through buildings. Sloping sites expose lower walls and entrances. Manors and castles become available at 500 local inhabitants. Universities develop galleries and a central dome.
 
@@ -68,4 +73,4 @@ Run tests and [budget checks](../CONTRIBUTING.md) before submitting a change. Us
 
 Feedback submission and metrics are off by default. Players can copy a report. To configure [PostHog](https://posthog.com/docs/api/capture), set VITE_POSTHOG_TOKEN to the public project token and VITE_POSTHOG_REGION to eu or us, then rebuild. Explicit reports use bug_reported or feature_requested with message text, an independent random identifier, language and screen format.
 
-Usage measurement requires separate consent. Do Not Track, Global Privacy Control and trial sessions disable it. Withdrawal clears the identifier and queued events. Batches flush after 24 events, 20 seconds or page hiding. No automatic recording of sessions, camp names, mail, coordinates or save files. Relevant events include game_opened, camp_founded, first_build, day_advanced, build_action, save_failed and weather_changed.
+Usage measurement requires separate consent on the start screen or in Settings. Do Not Track, Global Privacy Control and trial sessions disable it. Withdrawal clears the random identifier and pending gameplay events. No session replay, automatic click recording, camp names, mail, coordinates or save files are collected. See the [PostHog guide](ANALYTICS.md) for the event contract, checks, dashboard queries and PostHog AI prompts.

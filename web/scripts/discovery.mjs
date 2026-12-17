@@ -9,7 +9,7 @@ const sitemap=read('robots.txt').match(/^Sitemap: (https:\/\/\S+)$/m)?.[1]
 assert.ok(sitemap)
 const origin=new URL(sitemap).origin
 const urls=[...read(new URL(sitemap).pathname).matchAll(/<loc>([^<]+)<\/loc>/g)].map(m=>m[1])
-assert.deepEqual(urls.sort(),['/','/about/','/fr/','/guide/'].map(path=>origin+path))
+assert.deepEqual(urls.sort(),['/','/about/','/fr/','/fr/about/','/guide/'].map(path=>origin+path))
 const titles=new Set(), descriptions=new Set()
 for(const url of urls){
  const html=read(new URL(url).pathname+'index.html')
@@ -27,7 +27,7 @@ for(const url of urls){
  assert.ok(!html.includes('noindex')&&html.includes('<h1>'))
  const data=JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1])
  assert.equal(data.url,url)
- assert.equal(data['@type'],url===origin+'/'?'VideoGame':url===origin+'/about/'?'AboutPage':'WebPage')
+ assert.equal(data['@type'],url===origin+'/'?'VideoGame':url.endsWith('/about/')?'AboutPage':'WebPage')
  assert.equal(origin,'https://plop.town')
  assert.ok(!html.includes('\u2014'))
  if(url===origin+'/'){
@@ -40,8 +40,12 @@ for(const url of urls){
   const path=target.pathname
   assert.ok(existsSync(join(dir,path,path.endsWith('/')?'index.html':'')),href)
  }
- if(url===origin+'/guide/'||url===origin+'/fr/'){
-  for(const [lang,path] of [['en','/guide/'],['fr','/fr/']]){
+ if(url!==origin+'/'){
+  const locale=url.startsWith(origin+'/fr/')?'fr':'en'
+  assert.equal(data.inLanguage,locale)
+  assert.ok(html.includes('<html lang="'+locale+'">'))
+  const paths=url.endsWith('/about/')?['/about/','/fr/about/']:['/guide/','/fr/']
+  for(const [lang,path] of [['en',paths[0]],['fr',paths[1]]]){
    assert.ok(html.includes('hreflang="'+lang+'" href="'+origin+path+'"'))
   }
  }

@@ -20,7 +20,13 @@ export function furniture(grid,cells,i){
   const corners=grid.lots[i].corners
   const used=corners.map(v=>v.faces.some(j=>cells[i].oblique.includes(j)))
   const corner=used.findIndex((busy,k)=>!busy&&!used[(k+2)%4])
-  if(corner>=0&&i%2===0)items.push({type:'lamp',side:(corner+3)%4,a:.33,b:.34})
+  if(id==='avenue'){
+   for(let k=0;k<4;k++){
+    if(used[k]||!(used[(k+1)%4]||used[(k+3)%4]))continue
+    if([neighbors[(k+2)%4],neighbors[(k+3)%4]].some(j=>isStreet(cells[j]?.id)))continue
+    items.push({type:'tree',side:(k+3)%4,a:.36,b:.36})
+   }
+  }else if(corner>=0&&i%2===0)items.push({type:'lamp',side:(corner+3)%4,a:.33,b:.34})
   return items
  }
  if(id==='cycleway'){

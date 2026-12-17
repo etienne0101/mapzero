@@ -2,13 +2,14 @@ import {Vector3} from 'three'
 import {districts} from './urban.js'
 import {reason} from './game.js'
 import {isStreet} from './streets.js'
+import {crossesStreet} from './roadside.js'
 import {shops} from './commerce.js'
 import {icon} from './hud.js'
 
 const tones=['#437241','#60578b','#28738a','#ac542d','#805039','#7b732c','#915574','#87642b','#45665f']
 const plans=[
- ['flowerDeck','home','cafe'],['library','school','cafe'],['grocer','bar','restaurant'],
- ['market','bakery','cafe','grocer'],['saw','quarry','kiln','iron'],['pasture','grocer'],
+ ['flowerDeck','home','cafe'],['library','school','doctor','cafe'],['grocer','bar','restaurant'],
+ ['market','bakery','cafe','grocer','pastry','cheese','butcher'],['saw','quarry','kiln','iron'],['pasture','grocer'],
  ['notary','bank','jeweler','manor'],['cafe','flowerDeck','home'],['home','bakery','flowerDeck']
 ]
 const motives=['Prolonger les jardins','Rapprocher les étudiants des services','Animer le front de mer',
@@ -29,7 +30,7 @@ export function guidePlan(game,c,grid,urban){
     !cells[key].fly&&grid.lots[key].neighbors.filter(j=>cells[j]?.id==='home').length>=2)nuisance={...p,type:8}
  }
  const labels=[...centres.values()].sort((a,b)=>b.strength-a.strength)
- const available=i=>grid.lots[i]?.open&&!cells[i]
+ const available=i=>grid.lots[i]?.open&&!cells[i]&&!crossesStreet(grid.lots[i],cells)
  const candidates=new Set(urban.areas.keys())
  for(const i of [hub.i,...hub.neighbors])if(i>=0){
   candidates.add(i)

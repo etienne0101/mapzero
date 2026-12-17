@@ -26,7 +26,7 @@ export function archway(put,x,z,base,axis,wall,stone,light,trim,open,levels=1){
  }
 }
 
-export function turret(put,x,z,y,tiles,wall,trim,castle,seed){
+export function turret(put,x,z,y,tiles,wall,trim,parapet,seed,form=0,pitch=.45,raised=false){
  const part=(shape,b,w,h,c)=>put(shape,x,y+b,z,w,h,w,c)
  const gold=0xe5ae4c
  part(0,0,1.064,.074,trim)
@@ -36,7 +36,8 @@ export function turret(put,x,z,y,tiles,wall,trim,castle,seed){
   put(0,x+.471*Math.sin(a),y+.124,z+.471*Math.cos(a),.094,.182,.021,0x263336,a)
  }
  part(6,.368,1.02,.056,trim)
- if(castle){
+ if(raised)part(3,.328,1.084,.052,tiles)
+ if(parapet||form===4&&pitch<.36){
   part(6,.412,.97,.042,tiles)
   for(let j=0;j<12;j++){
    const a=j*Math.PI/6
@@ -46,14 +47,28 @@ export function turret(put,x,z,y,tiles,wall,trim,castle,seed){
   put(0,x+.16,y+.897,z,.32,.193,.026,0x9c2938)
   part(5,1.096,.064,.064,gold)
  }else{
-  const h=.63+seed*.25
-  part(10,.407,1.167,h,tiles)
-  part(6,.407+h*.89,.032,.185,trim)
-  part(5,.407+h*.89+.155,.081,.096,gold)
+  const h=.17+pitch*(1.03+seed*.53)
+  const bell=form===2||form===5
+  if(bell){
+   part(3,.407,1.15,h*.58,tiles)
+   part(6,.407+h*.50,.48,h*.35,wall)
+   part(6,.407+h*.78,.55,.04,trim)
+   part(form===2?10:1,.407+h*.81,.627,h*.56,tiles)
+  }else if(form===3){
+   part(8,.407,1.54,h*.52,tiles)
+   part(1,.407+h*.52,.72,h*.44,tiles)
+  }else if(form===4){
+   part(10,.407,1.14,h*.63,tiles)
+   part(10,.407+h*.27,.87,h*.84,tiles)
+  }else part(form===1?1:10,.407,1.12,h,tiles)
+  const tip=.407+h*(bell?1.32:form===4?1.05:.93)
+  part(6,tip,.032,.185,trim)
+  part(5,tip+.155,.081,.096,gold)
+  if(form===1||form===5)put(0,x+.11,y+tip+.06,z,.22,.075,.018,trim)
  }
 }
 
-export function bartizan(put,x,z,y,h,tiles,wall,trim){
+export function bartizan(put,x,z,y,h,tiles,wall,trim,form=0,pitch=.45){
  const part=(shape,b,w,t,c)=>put(shape,x,y+b,z,w,t,w,c)
  part(6,0,.326,h+.2,wall)
  for(const level of [.018,h-.061,h+.156])part(6,level,.364,.059,trim)
@@ -61,6 +76,7 @@ export function bartizan(put,x,z,y,h,tiles,wall,trim){
   const a=i*Math.PI/3
   put(0,x+.162*Math.sin(a),y+h+.015,z+.162*Math.cos(a),.047,.118,.02,0x2f3334,a)
  }
- part(10,h+.214,.449,.398,tiles)
- part(5,h+.585,.058,.086,0xe9b758)
+ const rise=.095+pitch*(.5+.1*(form%3))
+ part([1,3,5].includes(form)?1:10,h+.214,.449,rise,tiles)
+ part(5,h+.192+rise,.058,.086,0xe9b758)
 }

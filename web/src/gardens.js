@@ -195,6 +195,19 @@ export function garden(zone,grid,height,put,terrain){
    put(0,p.x,p.y+.175,p.z,.112,.051,.05,0xf3cd82,yaw)
    continue
   }
+  if(kind==='vineyard'){
+   for(const a of [.24,.76]){
+    const start=at(i+a,j+.04),end=at(i+a,j+.96)
+    const angle=Math.atan2(end.x-start.x,end.z-start.z)
+    for(const t of [start,end])put(0,t.x,t.y,t.z,.032,.31,.032,0x795239,angle)
+    for(let k=0;k<4;k++){
+     const q=at(i+a,j+(k+.5)/4)
+     put(0,q.x,q.y+.155,q.z,.16,.128,.26,k%2?0x637e34:0x78913b,angle)
+     if(k===1||k===3)put(5,q.x+.071*Math.cos(angle),q.y+.117,q.z-.071*Math.sin(angle),.061,.092,.067,seed%3?0x51354e:0xb3b850)
+    }
+   }
+   continue
+  }
   if(wild){
    if(lots.length===1){plant(p,.72);continue}
    for(let n=0;n<4;n++){

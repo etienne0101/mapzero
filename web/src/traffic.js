@@ -1,3 +1,4 @@
+import {secluded,shift,foodShops,lunch,detour,nightLife,eveningWeight} from './routines.js'
 import {trafficSpace,clearWheels,doorClearance} from './rightOfWay.js'
 import {manors,units} from './households.js'
 import {guards} from './defence.js'
@@ -253,6 +254,7 @@ export function trafficPlan(c,grid,game,gates=[],urban=urbanPlan(c,grid,game.day
   const id=component.get(i),old=depots.get(id)
   if(old==null||distance(i)<distance(old))depots.set(id,i)
  }
+ const posts=new Map(),privateVenues=[],evening=[]
  const groups=manors(c,grid)
  const depot=[...depots.values()].sort((a,b)=>distance(a)-distance(b))[0]
  for(const [key,cell] of Object.entries(c.cells)){
@@ -264,6 +266,15 @@ export function trafficPlan(c,grid,game,gates=[],urban=urbanPlan(c,grid,game.day
   if(terrace(id)){visits.push(p);continue}
   if(isResidence(id)||!usableFloors(cell))continue
   if(!game.catalog[id]?.enabled)continue
+  if(eveningWeight[id])evening.push(p)
+  if(shops[id]?.discreet){
+   p.exposed=!secluded(grid,c.cells,i,links)
+   privateVenues.push(p)
+   if(p.exposed){
+    for(const {j} of doors.values())posts.set(j,i)
+    continue
+   }
+  }
   const building=z&&z.done<z.days
   p.slots=id==='fortress'?guards(cell):z?Math.min(16,Math.ceil(Math.sqrt(z.lots.length))*(building?2:1)):(shops[id]?.jobs??jobs[id]??1)*usableFloors(cell)
   if(building){p.due=instalment(z);sites.push(p)}
@@ -295,7 +306,7 @@ export function trafficPlan(c,grid,game,gates=[],urban=urbanPlan(c,grid,game.day
   if(!byComponent.has(id))byComponent.set(id,[])
   byComponent.get(id).push(w)
  }
- function add(from,to,hour,person,cargo=null){
+ function add(from,to,hour,person,cargo=null,list=trips){
   const path=route(from.j,to.j)
   if(!path.length)return
   let points=[]
@@ -322,20 +333,30 @@ export function trafficPlan(c,grid,game,gates=[],urban=urbanPlan(c,grid,game.day
   if(to.gate)points.push(...to.outside)
   else if(to.i!==to.j)points.push(threshold(to))
   if(points.length<2)return
+  // A rebuffed caller turns on the pavement before the guard. The
+  // matching return leg starts at the very same point, facing away.
+  if(from.rebuff||to.rebuff){
+   const k=from.rebuff?0:points.length-1
+   const a=points[k],b=points[from.rebuff?1:k-1]
+   const f=Math.min(.68,.29/Math.max(.001,Math.hypot(b.x-a.x,b.z-a.z)))
+   points[k]={x:a.x+(b.x-a.x)*f,z:a.z+(b.z-a.z)*f}
+  }
   const elevated=points.some(p=>p.upper)
   const hasTrack=points.some(p=>p.upper==='cycleway'||bikeRoad(c.cells[p.i]))
   const walking=hasTrack&&!cargo&&person<500000&&person%4>=2
-  const bike=hasTrack&&!walking
+  const bike=hasTrack&&!walking&&!from.rebuff&&!to.rebuff
   const offset=from.gate?from.outside.length:Number(from.i!==from.j)
   const track=k=>Number(elevated?points[k]?.upper==='cycleway'||bikeRoad(c.cells[points[k]?.i]):bikeRoad(c.cells[path[k-offset]]))
   const sidewalk=walking
+  const bypass=!cargo&&!hasTrack&&!elevated&&posts.size>0&&path.some(i=>posts.has(i))
+  if(bypass)points=detour(points,posts,person)
   if(walking)points=sidewalkPoints(points,track)
   const lengths=[0]
   for(let k=1;k<points.length;k++)lengths.push(lengths[k-1]+Math.hypot(points[k].x-points[k-1].x,points[k].z-points[k-1].z))
   const length=lengths.at(-1)
   if(length<.1)return
   const pace=cargo?.312+hash(person)*.06:.166+hash(person)*.094
-  const vehicle=walking?null:bike?(cargo?'trailer':person%4?'bike':'trike'):cargo?(cargo.qty<=2?'barrow':'cart'):person<300000&&person%7===3&&length>3?'bike':null
+  const vehicle=from.rebuff||to.rebuff||walking?null:bike?(cargo?'trailer':person%4?'bike':'trike'):cargo?(cargo.qty<=2?'barrow':'cart'):person<300000&&person%7===3&&length>3?'bike':null
   // Integrate travel time per segment, retaining physical distances for steering.
   const times=bike?[0]:lengths
   if(bike){
@@ -349,10 +370,24 @@ export function trafficPlan(c,grid,game,gates=[],urban=urbanPlan(c,grid,game.day
   const gate=from.gate||to.gate
   const crossing=gate?times[from.gate?from.outside.length:points.length-to.outside.length-1]/times.at(-1)*duration:0
   const start=Math.max(0,Math.min(cycle-duration,atHour(hour)-crossing))
-  const trip={path,points,lengths,elevated,sidewalk,times:bike?times:null,length,start,duration,person,cargo,vehicle,door:to,origin:from.i,...(gate?{gate:gate.b,sea:!!gate.water,inbound:!!from.gate,crossing}:null)}
+  const trip={path,points,lengths,elevated,sidewalk,bypass,times:bike?times:null,length,start,duration,person,cargo,vehicle,door:to,origin:from.i,...(gate?{gate:gate.b,sea:!!gate.water,inbound:!!from.gate,crossing}:null)}
   if(vehicle)trip.clearance=doorClearance(trip,from,to)
-  trips.push(trip)
-
+  list.push(trip)
+  return trip
+ }
+ const night=nightLife(homes,evening,add,cycle,hash,c.pop)
+ const errands=visits.filter(v=>foodShops.has(v.id))
+ const meals=visits.filter(v=>lunch.has(v.id))
+ function nearby(pool,net,door,seed){
+  let choice,dist=Infinity
+  const a=grid.lots[door.j]
+  for(let k=0;k<Math.min(6,pool.length);k++){
+   const target=pool[(Math.floor(hash(seed)*pool.length)+k)%pool.length].doors.get(net)
+   if(!target||target.i===door.i)continue
+   const b=grid.lots[target.j],d=(a.x-b.x)**2+(a.z-b.z)**2
+   if(d<dist){choice=target;dist=d}
+  }
+  return choice
  }
  // Off-road journeys over open ground, at a slower pace. Each route is
  // kept so the day's walking wears a visible trail into the ground.
@@ -380,6 +415,14 @@ export function trafficPlan(c,grid,game,gates=[],urban=urbanPlan(c,grid,game.day
   trips.push({path,points,lengths,length,start,duration,person,sidewalk,ground:true})
   return true
  }
+ // Fit the actual walk into the day before adding optional stops.
+ // Long return walks can require leaving home earlier than planned.
+ function fitPair(out,back,stay){
+  if(!out||!back)return
+  const latest=cycle-back.duration
+  back.start=Math.min(latest,Math.max(back.start,out.start+out.duration+stay))
+  out.start=Math.max(0,Math.min(out.start,back.start-out.duration-stay))
+ }
  const queues=new Map()
  for(const home of homes){
   if(people.length>=c.pop)break
@@ -392,23 +435,48 @@ export function trafficPlan(c,grid,game,gates=[],urban=urbanPlan(c,grid,game.day
     while(k<choices.length&&!choices[k].slots)k++
     queues.set(net,k)
     if(!choices[k])continue
-    const w=choices[k]
+    // Bound the search even when the whole town shares one network.
+    // Prefer nearby openings, rotating the remaining offers as before.
+    let best=k,score=Infinity
+    const a=grid.lots[from.j]
+    for(let j=k;j<Math.min(k+8,choices.length);j++){
+     if(!choices[j].slots)continue
+     const b=grid.lots[choices[j].doors.get(net).j]
+     const d=(a.x-b.x)**2+(a.z-b.z)**2+2*(j-k)
+     if(d<score){score=d;best=j}
+    }
+    const w=choices[best]
+    choices[best]=choices[k]
     // Fill one post at a time at each workplace on this network.
     if(w.slots>1)choices.push(w)
     queues.set(net,k+1)
     const to=w.doors.get(net)
     p.work=w.i;w.slots--
-    p.start=6.2+hash(id)*2.65;p.end=16+hash(id+17)*2.4
+    Object.assign(p,shift(w.id,id,game.day,hash))
+    const commute=add(from,to,p.start,id)
+    const seed=id*73+game.day
+    const stop=nearby(p.end<18?errands:meals,net,to,seed)
     const before=trips.length
-    add(from,to,p.start,id)
-    add(to,from,p.end,id)
-    const visit=visits.length&&visits[Math.floor(hash(id+game.day)**1.8*visits.length)]
-    const target=visit&&visit!==w&&visit.doors.get(net)
-    if(target&&trips.length>before&&trips[before].duration<22&&id%2===0){
-     const noon=11.15+hash(id)*.7
-     const a=trips.length
-     add(to,target,noon,id);add(target,to,noon+2,id)
-     if(trips.slice(a).some(t=>t.duration>20))trips.length=a
+    if(stop&&hash(seed+24)<.48&&stop.i!==from.i&&p.end<19.5){
+     const shop=add(to,stop,p.end,id),back=add(stop,from,p.end,id)
+     if(shop&&back&&shop.start+shop.duration+7+back.duration<=cycle){
+      back.start=shop.start+shop.duration+7
+     }else trips.length=before
+    }
+    if(before===trips.length)fitPair(commute,add(to,from,p.end,id),14)
+    if(commute&&trips[before]){
+     p.start=clockHour(commute.start)
+     p.end=clockHour(trips[before].start)
+    }
+    const noon=11.15+hash(seed+16)*2.18
+    if(commute&&commute.start+commute.duration+5<atHour(noon)&&noon+1.4<p.end&&hash(seed)<.55){
+     const target=nearby(meals.length?meals:visits,net,to,seed+32)
+     if(target){
+      const a=trips.length
+      const out=add(to,target,noon,id),back=add(target,to,noon,id)
+      if(out&&back&&out.start+out.duration+6+back.duration<atHour(p.end)-3)back.start=out.start+out.duration+6
+      else trips.length=a
+     }
     }
     break
    }
@@ -422,16 +490,22 @@ export function trafficPlan(c,grid,game,gates=[],urban=urbanPlan(c,grid,game.day
      if(d<far&&d<45){far=d;best=w}
     }
     if(best){
-     p.start=6+hash(id)*2.4;p.end=16.2+hash(id+17)*2.2
-     if(walkTo(home.i,best.i,p.start,id)){walkTo(best.i,home.i,p.end,id);p.work=best.i;best.slots--}
+     Object.assign(p,shift(best.id,id,game.day,hash))
+     if(walkTo(home.i,best.i,p.start,id)){
+      if(walkTo(best.i,home.i,p.end,id)){
+       fitPair(trips.at(-2),trips.at(-1),8)
+       p.start=clockHour(trips.at(-2).start);p.end=clockHour(trips.at(-1).start)
+      }
+      p.work=best.i;best.slots--
+     }
     }
    }
    if(p.work==null)for(const [net,from] of home.doors){
     const choice=visits[Math.floor(hash(id+91)**2*visits.length)]
     const visit=choice?.doors.has(net)?choice:visits.find(v=>v.doors.has(net))
     const target=visit?.doors.get(net)??{i:depots.get(net),j:depots.get(net)}
-    const hour=7+hash(id+91)*2.5
-    add(from,target,hour,id);add(target,from,hour+7,id)
+    const hour=7+hash(id+91)*6
+    fitPair(add(from,target,hour,id),add(target,from,hour+1+hash(id+73)*2,id),7)
     break
    }
   }
@@ -440,7 +514,7 @@ export function trafficPlan(c,grid,game,gates=[],urban=urbanPlan(c,grid,game.day
  // Notable families live in manors and castles. They do not commute: they
  // stroll to prestige houses, cafés, gardens and the university, which
  // fills the richer streets through the day. More when their demand is met.
- const fine=visits.filter(v=>shops[v.id]?.prestige||['college','garden','monument','cafe','restaurant','marina'].includes(v.id))
+ const fine=visits.filter(v=>shops[v.id]?.prestige||['college','garden','monument','cafe','restaurant','marina','playhouse'].includes(v.id)).concat(privateVenues.filter(v=>v.exposed))
  for(const home of homes){
   const seat=({manor:1,castle:2})[c.cells[home.i]?.id]
   if(!seat||!fine.length)continue
@@ -449,12 +523,23 @@ export function trafficPlan(c,grid,game,gates=[],urban=urbanPlan(c,grid,game.day
    const id=300000+home.i*16+f
    for(const [net,from] of home.doors){
     const near=fine.filter(v=>v.doors.has(net))
-    if(!near.length)break
-    for(const [k,hour] of [[0,9.6],[1,14.8],[2,18.1]]){
-     if(k===2&&f%2)continue
-     const to=near[Math.floor(hash(id*3+k)*near.length)].doors.get(net)
-     const at=hour+hash(id+k)*1.6
-     add(from,to,at,id);add(to,from,at+1.2+hash(id+k+7),id)
+    const privateStops=privateVenues.filter(v=>v.doors.has(net))
+    if(!near.length&&!privateStops.length)continue
+    let ready=atHour(7.5+hash(id)*2.7)
+    for(let k=0;k<(f%2?2:3);k++){
+     const pool=!k&&privateStops.length?privateStops:near
+     if(!pool.length||ready>=cycle)break
+     const index=pool===privateStops?(f+game.day+home.i)%pool.length:Math.floor(hash(id*3+k+game.day)*pool.length)
+     const to=pool[index].doors.get(net)
+     const start=trips.length
+     const out=add(from,to,6,id),back=add(to,from,6,id)
+     if(!out||!back){trips.length=start;continue}
+     const stay=8+hash(id+k+7)*13
+     const last=cycle-out.duration-back.duration-stay
+     if(k&&last<ready){trips.length=start;break}
+     out.start=Math.min(last,ready)
+     back.start=out.start+out.duration+stay
+     ready=back.start+back.duration+9+hash(id+k+83)*26
     }
     break
    }
@@ -504,7 +589,7 @@ export function trafficPlan(c,grid,game,gates=[],urban=urbanPlan(c,grid,game.day
   const farm=farms.concat(visits.filter(p=>{
    if(p.id!=='garden')return false
    const z=c.zones?.[c.cells[p.i].zone]
-   return !z||z.kind==='vegetable'&&z.done>=z.days
+   return !z||['vineyard','vegetable'].includes(z.kind)&&z.done>=z.days
   }))
   let left=c.balance.harvest
   for(let k=0;k<Math.min(16,farm.length);k++){
@@ -714,6 +799,7 @@ export function trafficPlan(c,grid,game,gates=[],urban=urbanPlan(c,grid,game.day
     const t=list[j],next=list[j+1],end=next?.start??cycle
     const earliest=t.start+t.duration+5
     if(end-earliest<25||!t.door||next&&next.origin!==t.door.i)continue
+    if(people[person]?.work===t.door.i)continue
     const from=t.door,stops=destinations.get(component.get(from.j))
     if(!stops)continue
     const after=trips.length
@@ -781,11 +867,12 @@ export function trafficPlan(c,grid,game,gates=[],urban=urbanPlan(c,grid,game.day
  const walk=trips.filter(t=>!t.cargo&&!t.boat).sort((a,b)=>b.start-a.start)
  for(const t of walk){
   t.deadline=next.get(t.person)??cycle
+  if(t.gate==null&&t.start+t.duration>t.deadline)t.start=Math.max(0,t.deadline-t.duration)
   next.set(t.person,t.start)
  }
  for(let j=walk.length-1;j>=0;j--){
   const t=walk[j],id=t.person
-  if(t.vehicle||t.elevated||t.sidewalk||t.gate!=null||t.ground||hash(id+Math.floor(t.start)*31)>.42||t.path.length<3)continue
+  if(t.bypass||t.vehicle||t.elevated||t.sidewalk||t.gate!=null||t.ground||hash(id+Math.floor(t.start)*31)>.42||t.path.length<3)continue
   const duration=Math.min(3.8+hash(id+54)*5,t.deadline-t.start-t.duration-.1)
   if(duration<2)continue
   for(let n=1;n<t.path.length-1;n++){
@@ -827,7 +914,7 @@ export function trafficPlan(c,grid,game,gates=[],urban=urbanPlan(c,grid,game.day
    else if(p.score>61&&trip.person%3===1)trip.purpose='promenade'
   }
  }
- return {urban,peak,roads,links,people,trips,flow,schedule,employed:people.filter(p=>p.work!=null).length,
+ return {urban,peak,roads,links,people,trips,flow,schedule,night,posts,privateVenues,employed:people.filter(p=>p.work!=null).length,
   trails:[...trails.values()].filter(t=>t.path&&t.count).map(t=>({path:t.path,count:t.count}))}
 }
 
@@ -858,7 +945,7 @@ export function position(trip,time,distance){
  const d=trip.clearance?trip.clearance.start+s*trip.clearance.span:s
  const a=point(Math.max(0,d-reach)),b=point(Math.min(length,d+reach)),p=point(d)
  let yaw=Math.atan2(b.x-a.x,b.z-a.z),sit=0
- const lane=(trip.boat||trip.sidewalk?0:trip.vehicle==='cart'?.156:trip.vehicle?.132:cargo?.09:(.162+.102*(hash(person+143)-.5)))*Math.min(1,d/.42,(length-d)/.42)
+ const lane=(trip.boat||trip.sidewalk||trip.bypass?0:trip.vehicle==='cart'?.156:trip.vehicle?.132:cargo?.09:(.162+.102*(hash(person+143)-.5)))*Math.min(1,d/.42,(length-d)/.42)
  let x=(p.x*2+a.x+b.x)*.25+Math.cos(yaw)*lane,z=(p.z*2+a.z+b.z)*.25-Math.sin(yaw)*lane
  if(trip.boat&&(t===0||t===1)){x=p.x;z=p.z}
  if(rest){

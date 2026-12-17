@@ -91,15 +91,27 @@ function landmark(kind,place,style,progress,rank){
     block(a,.09,0,.124,.061,.262,stone)
    }
    block(x,.09+h,0,w+.108,.067,.233,ivory)
-   for(let j=0;j<=10;j++){
-    const a=Math.PI*j/10
-    block(x+Math.cos(a)*w*.38,.09+h-.12+.12*Math.sin(a),0,.052,.055,.231,stone)
+   // Fill the spandrels up to the lintel around a continuous soffit.
+   for(let j=-8;j<=8;j++){
+    const t=j/8.5,rise=.152*(1-Math.sqrt(1-t*t))
+    const y=.09+h-.041-rise,u=x+t*w*.405
+    block(u,y,0,w*.049,.047+rise,.216,wall)
+    block(u,y,0,w*.05,j===0?.069:.041,.246,j===0?style.trim:stone)
    }
   }
   for(const s of signs)panel('frieze',0,.594,s*.121,.379,.052)
   if(rank)block(0,.646,0,.49,.088,.22,wall)
   if(rank)panel('medallion',0,.651,.116,.09,.082)
-  if(rank>=2)block(0,.735,0,.522,.022,.249,ivory)
+  if(rank>=2){
+   block(0,.735,0,.522,.022,.249,ivory)
+   for(const s of signs){
+    block(s*.337,.438,0,.263,.047,.264,style.trim)
+    block(s*.337,.485,0,.275,.025,.29,roof)
+    finial(s*.426,.51,0)
+   }
+   if(style.gable)part(4,0,.757,0,.522,.18*style.rise,.26,roof)
+   else block(0,.757,0,.494,.029,.247,roof)
+  }
   if(rank===3)for(let j=-2;j<=2;j++)column(j*.091,0,.753,.137,.04,gold)
   return
  }
@@ -357,12 +369,13 @@ export function landscapes(camp,grid,height,put,setLot,terrain){
    const ex=(sw.x+se.x-west.x-east.x)/2,ez=(sw.z+se.z-west.z-east.z)/2
    // Align the nave with the longer dimension. Lateral skew consumes
    // some of the available width on curved streets.
-   const along=w>d,angle=along?Math.atan2(dx,dz):Math.atan2(-dz,dx)
+   const arch=kind==='arch',along=arch?d>w:w>d
+   const angle=along?Math.atan2(-ez,ex):Math.atan2(-dz,dx)
    const wide=Math.hypot(dx,dz),deep=Math.hypot(ex,ez)
    const {rank,height:rise}=monumentSize(w,d)
    const fill=.91
    const sx=(along?deep:wide)*fill
-   const sz=Math.min((along?wide:deep)*fill,sx*2.15)
+   const sz=arch?Math.min((along?wide:deep)*fill,sx*.58):(Math.min((along?wide:deep)*fill,sx*2.15))
    const sy=rise
    const level=Math.max(...lots.map(i=>height[i]))+.103
    const global=(shape,x,y,z,a,h,b,color,turn=0,art,roll=0)=>{
@@ -411,7 +424,7 @@ export function landscapes(camp,grid,height,put,setLot,terrain){
      }
    }
    setLot(-1)
-   landmark(kind,global,style,progress,rank)
+   landmark(kind,global,style,progress,arch&&Math.max(w,d)>=3?Math.max(2,rank):rank)
    setLot(-1)
   }
  }

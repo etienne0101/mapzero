@@ -1,6 +1,21 @@
+import {hasEdge} from './lines.js'
+
 export const terrace=id=>id==='woodDeck'||id==='flowerDeck'
 
-// Same corner directions and half widths as the diagonal paving shader.
+// A boulevard rounds its median into a fourth, otherwise empty parcel.
+export function boulevardBend(lot,cells){
+ return lot?.corners?.some(v=>{
+  let arms=0
+  for(const e of v.edges??[])if(hasEdge(cells,e,'boulevard')&&++arms===2)return true
+  return false
+ })
+}
+export function crossesStreet(lot,cells){
+ return boulevardBend(lot,cells)||lot?.neighbors?.some((a,k)=>{
+  const b=lot.neighbors[(k+1)%4]
+  return cells[a]?.oblique?.includes(b)&&cells[b]?.oblique?.includes(a)
+ })
+}
 export function outlineLot(lot,cells){
  let ring=[[-.5,-.5],[.5,-.5],[.5,.5],[-.5,.5]]
  for(let j=0;j<4;j++){

@@ -1,10 +1,28 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {shape,outline,X,N,C,ids} from '../src/land.js'
-import {initial,defaults,advance,build,reason,validate} from '../src/game.js'
+import {initial,defaults,advance,build,reason,validate,migrate} from '../src/game.js'
 function field(water=()=>0,h=()=>15){
  return {water:Uint8Array.from(ids,water),cover:new Uint8Array(N*N),h:Float32Array.from(ids,h)}
 }
+test('starter supplies cover thirty house blocks, both producers and twelve paths on day one',()=>{
+ const g=initial(),f=field(),c={field:f,site:shape(f,defaults),cells:{},pop:6,stock:[...g.stock]}
+ g.camps.push(c)
+ for(let i=0;i<30;i++)assert.equal(build(g,c,C+i,'home'),'')
+ assert.equal(build(g,c,C+N,'saw'),'')
+ assert.equal(build(g,c,C+N+1,'quarry'),'')
+ for(let i=0;i<12;i++)assert.equal(build(g,c,C-N+i,'path'),'')
+ assert.deepEqual(c.stock,[0,0,0,0,0])
+ assert.equal(g.day,1)
+})
+test('upgrade only an unstarted legacy game, preserving custom supplies and existing camps',()=>{
+ const old=()=>({...initial(),stock:[36,30,0,0,0]})
+ assert.deepEqual(migrate(old()).stock,initial().stock)
+ const custom=old();custom.stock[1]=50
+ assert.equal(migrate(custom).stock[1],50)
+ const settled=old();settled.camps.push({})
+ assert.deepEqual(migrate(settled).camps[0].stock,[36,30,0,0,0])
+})
 test('plaine octogonale',()=>{
  const s=shape(field(),defaults)
  assert.ok(Math.abs(s.area-1)<.01)
@@ -30,7 +48,7 @@ test('progression et économie',()=>{
  const g=initial(),f=field(),c={field:f,site:shape(f,defaults),cells:{},pop:6}
  g.camps.push(c)
  assert.ok(reason(g,c,'kiln'));assert.equal(build(g,c,C,'home'),'')
- assert.deepEqual(g.stock,[30,27,0,0,0])
+ assert.deepEqual(g.stock,[186,105,0,0,0])
  build(g,c,C+1,'quarry');advance(g);advance(g)
  assert.equal(c.pop,10);assert.equal(reason(g,c,'kiln'),'')
  assert.equal(build(g,c,C+2,'kiln'),'');advance(g);assert.ok(g.stock[2]>0)

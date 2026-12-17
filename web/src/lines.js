@@ -14,6 +14,11 @@ export function planEdge(grid,cells,e,id){
   if(!choices.length)return {error:'Aucun côté libre pour le mur.'}
   return {lots:[choices.find(([i])=>cells[i])??choices[0]]}
  }
+ // Keep the outer quarter of a new bend clear as well as its two lanes.
+ for(const v of [e.p,e.q]){
+  if(!v?.edges?.some(edge=>edge!==e&&hasEdge(cells,edge,id)))continue
+  if(v.faces.some(i=>cells[i]&&!isStreet(cells[i].id)))return {error:'La rue traverse ce terrain. Décale la zone d’une case.'}
+ }
  if(choices.length!==2)return {error:'Le boulevard requiert deux parcelles libres ou déjà desservies.'}
  return {lots:choices}
 }

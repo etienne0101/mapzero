@@ -23,7 +23,7 @@ for(const [W,n] of sizes){
   }
   const raf=()=>new Promise(r=>requestAnimationFrame(r))
   let t0=performance.now()
-  const view=window.view=village(root,c,()=>{},false,()=>({id:'home'}),{game,save(){}})
+  const view=window.view=village(root,c,()=>{},false,()=>({id:'home',price:({cost})=>cost.filter(Boolean).join('  ')}),{game,save(){}})
   const build=performance.now()-t0
   await raf();await raf()
   const canvas=root.querySelector('canvas')

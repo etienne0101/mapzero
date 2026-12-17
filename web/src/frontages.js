@@ -34,47 +34,63 @@ export function frontage(detail,pane,paris,flemish,level,height,wall,rich,corner
  return true
 }
 
-export function mansard(x,z,top,wall,visible,face,put){
- const corners=[[.5,-.5],[.5,.5],[-.5,.5],[-.5,-.5]]
- const inner=corners.map(([u,v],k)=>[x+u*(visible[u>0?0:2]?.69:1),.353,z+v*(visible[v>0?1:3]?.69:1)])
+export function mansard(x,z,top,wall,visible,face,put,form,profile){
+ // Inset only along the outside walls. Continue the zinc slopes across
+ // party walls at the same height as the adjoining bay.
+ const inset=([a,h,b])=>[
+  x+(a-x)*(visible[a>x?0:2]?.69:1),.353+h*.068,
+  z+(b-z)*(visible[b>z?1:3]?.69:1)
+ ]
+ if(profile.rectangle){
+  for(const t of profile.triangles)face(t.map(inset),top,1,0x65717d)
+ }else{
+  // A concave return needs the same break of pitch on both slopes.
+  // Intersect each triangle with the line where slate gives way to zinc.
+  const split=.31*profile.scale
+  for(const t of profile.triangles){
+   const upper=[],lower=[]
+   for(let k=0;k<3;k++){
+    const a=t[k],b=t[(k+1)%3]
+    if(a[1]>split)upper.push([a[0],.353+a[1]*.068,a[2]])
+    else lower.push([a[0],.009,a[2]])
+    if((a[1]>split)===(b[1]>split))continue
+    const f=(split-a[1])/(b[1]-a[1])
+    const mid=[a[0]+f*(b[0]-a[0]),.353,a[2]+f*(b[2]-a[2])]
+    upper.push(mid);lower.push(mid)
+   }
+   for(const poly of [upper,lower])for(let k=2;k<poly.length;k++)
+    face([poly[0],poly[k-1],poly[k]],top,1,poly===upper?0x65717d:0x414d5c)
+  }
+ }
  for(let k=0;k<4;k++){
   const u=[1,0,-1,0][k],v=[0,1,0,-1][k],r=Math.atan2(u,v)
   const f=(a,b,h)=>[x+a*v+b*u,h,z-a*u+b*v]
-  const p=inner[k],q=inner[(k+1)%4]
-  face([p,q,[x,.415,z]],top,1,0x65717d)
   if(!visible[k])continue
+  const p=inset(profile.edge[2*k]),q=inset(profile.edge[(2*k+2)%8])
   const A=f(.5,.5,.009),B=f(-.5,.5,.009)
-  face([A,B,p,B,q,p],top,1,0x414d5c)
+  if(profile.rectangle)face([A,B,p,B,q,p],top,1,0x414d5c)
   const part=(a,b,h,w,t,d,c,shape=0)=>{
    const [px,,pz]=f(a,b,h)
    put(shape,px,top+h,pz,w,t,d,c,r)
   }
   part(0,.52,-.018,1.034,.052,.099,wall)
-  for(const a of [-.234,.234]){
+  for(const a of form===2?[0]:[-.234,.234]){
    part(a,.423,.041,.164,.201,.128,wall)
    part(a,.49,.061,.111,.154,.019,0x2d4554)
    part(a,.503,.06,.011,.161,.013,wall)
-   part(a,.431,.238,.206,.074,.19,0x74818a,4)
+   part(a,.431,.238,.206,.074,.19,0x74818a,form%2?1:4)
   }
  }
 }
 
-export function steppedGable(x,z,top,side,wall,put,face){
+export function steppedGable(x,z,top,side,wall,put,form=0){
  const u=[1,0,-1,0][side],v=[0,1,0,-1][side],angle=Math.atan2(u,v)
  const part=(a,b,y,w,h,d,c)=>put(0,x+a*v+b*u,top+y,z-a*u+b*v,w,h,d,c,angle)
- if(face){
-  const p=(a,b)=>[x+a*v+b*u,a?.008:.524,z-a*u+b*v]
-  const ridge=p(0,.47),back=p(0,-.5)
-  for(const a of [-.5,.5]){
-   const e=p(a,.47),f=p(a,-.5)
-   face([ridge,e,f,ridge,f,back],top,1,0x633f39)
-  }
-  face([p(-.5,-.5),back,p(.5,-.5)],top,1,wall)
- }
- for(let n=0;n<5;n++){
-  const w=.994-.193*n
-  part(0,.496,n*.128,w,.132,.078,wall)
-  part(0,.501,n*.128+.114,w+.018,.026,.094,0xead4af)
+ const steps=4+form%3,rise=.64/steps
+ for(let n=0;n<steps;n++){
+  const w=.994-.772*n/(steps-1)
+  part(0,.496,n*rise,w,rise+.004,.078,wall)
+  part(0,.501,(n+1)*rise-.014,w+.018,.026,.094,0xead4af)
  }
  for(const a of [-.147,.147]){
   part(a,.546,.065,.136,.202,.018,0xecd8b8)

@@ -44,6 +44,8 @@ test('frais de route, livraison unique, courrier et apprentissage différé',()=
  g.camps=[a,b];migrate(g)
  const road={a:0,b:1,path:[[0,0],[1,1]],km:14}
  a.stock=[100,100,0,0,0]
+ // Keep the camps close enough in stock to isolate mail from automatic trade.
+ b.stock=[18,15,0,0,0]
  assert.equal(pave(g,road),'');assert.deepEqual(a.stock,[44,16,0,0,0])
  assert.ok(pave(g,road))
  a.cells[C]={id:'paper',h:1};a.cells[C+1]={id:'library',h:1}

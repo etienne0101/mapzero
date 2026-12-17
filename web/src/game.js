@@ -1,6 +1,6 @@
 import {manors,units} from './households.js'
 import {garrison} from './defence.js'
-import {terrace} from './roadside.js'
+import {terrace,crossesStreet,boulevardBend} from './roadside.js'
 import {bridgeTypes} from './waterfront.js'
 import {berth,portOf,seaLink,atSea,remaining,wingAt,portMax,dividesPort} from './ports.js'
 import {exchanges,exportSurplus} from './exchanges.js'
@@ -20,6 +20,11 @@ export const catalog={
  port:row('Port',[14,10]), kiln:row('Briqueterie',[7,4],10,'quarry',[2,8]), school:row('École',[9,5,5],14,'kiln'),
  paper:row('Papeterie',[8,8,4],14,'saw'),library:row('Bibliothèque',[10,8,12],18,'school'),
  iron:row('Forge',[8,13,8],18,'quarry',[3,4]),gold:row('Mine d’or',[10,14,6,6],22,'iron',[4,2]),
+ doctor:row(shops.doctor.name,[7,7]),playhouse:row(shops.playhouse.name,[12,9,4]),
+ pastry:row(shops.pastry.name,[6,5]),butcher:row(shops.butcher.name,[6,4]),cheese:row(shops.cheese.name,[5,5]),
+ parish:row(shops.parish.name,[7,11]),abbey:row(shops.abbey.name,[12,15,4]),
+ brewery:row(shops.brewery.name,[9,6]),cellar:row(shops.cellar.name,[5,7]),distillery:row(shops.distillery.name,[8,7,2]),
+ brothel:row(shops.brothel.name,[8,5]),fence:row(shops.fence.name,[5,3]),
  market:row(shops.market.name,[12,7,10,2],18,'kiln'),
  grocer:row(shops.grocer.name,[6,4]),bakery:row(shops.bakery.name,[7,5]),cafe:row(shops.cafe.name,[6,5]),
  bar:row(shops.bar.name,[8,5]),restaurant:row(shops.restaurant.name,[10,6,3],10,'kiln'),
@@ -30,8 +35,10 @@ export const catalog={
  manor:row('Manoir',[16,18,8,2],500),castle:row('Château',[18,30,14,4,2],500),
  pasture:row('Prairie et élevage',[1]),woodDeck:row('Terrasse en bois',[2]),flowerDeck:row('Terrasse fleurie',[1,1]),garden:row('Jardin',[2]),monument:row('Monument',[3,6,2]),path:row('Chemin de terre',[0,1]),pedestrian:row('Rue piétonne',[0,2,1]),cycleway:row('Piste cyclable',[1,2]),roman:row('Voie romaine',[0,4]),avenue:row('Voie arborée',[3,2]),boulevard:row('Boulevard',[4,6,2]),wall:row('Mur',[0,4]),quay:row('Quai',[2,4]),bridge:row('Pont',[5,3])
 }
+// Thirty house blocks, a sawmill, a quarry and twelve dirt paths.
+const startingStock=[192,108,0,0,0]
 export function initial(){
- return {sevenLevels:true,roads:[],transit:[],mail:[],day:1,stock:[36,30,0,0,0],rules:{...defaults},catalog:structuredClone(catalog),camps:[],rates:structuredClone(factors),expandFree:false}
+ return {sevenLevels:true,roads:[],transit:[],mail:[],day:1,stock:[...startingStock],rules:{...defaults},catalog:structuredClone(catalog),camps:[],rates:structuredClone(factors),expandFree:false}
 }
 export function floors(camp,id){
  if(id!=='home')return Object.values(camp.cells).reduce((n,c)=>n+(c.id===id?usableFloors(c):0),0)
@@ -116,7 +123,7 @@ export function passage(grid,cells,i){
  let best
  for(const axis of [1,0]){
   const side=l=>(axis+l.rotation)%2
-  const supported=l=>[1,3].every(k=>canArch(cells[l.neighbors[(side(l)+k)%4]]))
+  const supported=l=>!crossesStreet(l,cells)&&[1,3].every(k=>canArch(cells[l.neighbors[(side(l)+k)%4]]))
   if(!supported(start))continue
   const path=[[i,side(start)]]
   let openings=0,roads=0
@@ -201,6 +208,7 @@ export function build(g,c,i,id,vertical=false,grid,edge,part=0){
   return ''
  }
  if(id==='marina')return 'Choisis deux points pour le port de plaisance.'
+ if(grid&&!prev&&!isStreet(id)&&(boulevardBend(grid.lots[i],c.cells)||['pasture','quarry','gold','port','fortress'].includes(id)&&crossesStreet(grid.lots[i],c.cells)))return 'La rue traverse ce terrain. Décale la zone d’une case.'
  if(prev&&(terrace(id)||id==='pasture'))return "Emplacement occupé"
  if(prev?.zone!=null||id==='monument')return 'Emprise réservée'
  const lots=line?[]:footprint(i,id,vertical)
@@ -268,6 +276,8 @@ export function migrate(g){
  g.roads??=[];g.mail??=[];g.trails??=[]
  // Split legacy shared stores exactly once, including the remainders.
  const n=g.camps.length
+ // Older browsers autosaved the untouched title screen before founding.
+ if(!n&&g.day===1&&g.stock?.join(',')==='36,30,0,0,0')g.stock=[...startingStock]
  g.camps.forEach((c,i)=>{
   c.stock??=g.stock.map(v=>Math.floor(v/n)+Number(i<v%n))
   c.books??=0;c.plans??=[]

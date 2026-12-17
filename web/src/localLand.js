@@ -21,59 +21,91 @@ export function generateLand(code,relief,coast,seed){
  return {field:{h,water,cover,ground,bay:coast?bay:undefined},center:regions[code],code,generated:true}
 }
 
-const labels={
- 'FR-22':'Côtes-d’Armor','FR-29':'Finistère','FR-35':'Ille-et-Vilaine','FR-56':'Morbihan',
- 'FR-75':'Paris','FR-2A':'Corse-du-Sud','FR-2B':'Haute-Corse','CA-QC':'Québec','CA-ON':'Ontario'
+// Keep one climate reference per local style. Choosing a foreign style
+// changes the buildings without moving the camp to another country.
+export function localStyles(country){
+ const choices=new Map()
+ if(country==='FR')choices.set('breton','FR-29')
+ for(const [code,[,lat]] of Object.entries(regions)){
+  if(code.split('-')[0]!==country)continue
+  const style=options(code,lat)[0]
+  if(!choices.has(style))choices.set(style,code)
+ }
+ return choices
 }
+
 export function terrainPicker(root,language,onCreate){
  const en=language==='en',names=new Intl.DisplayNames([language],{type:'region'})
  const countries=Array.from(new Set(Object.keys(regions).map(id=>id.split('-')[0])))
  countries.sort((a,b)=>names.of(a).localeCompare(names.of(b),language))
  const picker=document.createElement('div')
  picker.className='terrain-picker'
- picker.innerHTML='<canvas width="'+N+'" height="'+N+'"></canvas>'
- root.prepend(picker)
+ root.querySelector('.choices h1').after(picker)
+ const canvas=document.createElement('canvas')
+ canvas.width=canvas.height=N*4
+ canvas.setAttribute('aria-label',en?'Terrain preview':'Aperçu du terrain')
+ root.querySelector('.land-preview').prepend(canvas)
  function select(label){
   const wrap=document.createElement('label'),input=document.createElement('select')
   wrap.textContent=label;wrap.append(input);picker.append(wrap)
   return input
  }
- const country=select(en?'Country':'Pays'),region=select(en?'Region':'Région'),style=select('Architecture')
+ const country=select(en?'Country':'Pays'),style=select('Architecture')
  const relief=select(en?'Terrain':'Relief'),coast=select(en?'Sea':'Mer')
  for(const id of countries)country.add(new Option(names.of(id),id))
  country.value='FR'
- for(const [i,name] of (en?['Plain','Rolling hills','Highlands']:['Plaine','Collines','Hauts plateaux']).entries())relief.add(new Option(name,i))
- for(const [i,name] of (en?['Inland','Coast','Bay']:['Intérieur','Côte','Baie']).entries())coast.add(new Option(name,i))
+ for(const [i,name] of (en?['Plain','Hills','Highlands']:['Plaine','Collines','Plateaux']).entries())relief.add(new Option(name,i))
+ for(const [i,name] of (en?['Inland','Coast','Bay']:['Sans mer','Côte','Baie']).entries())coast.add(new Option(name,i))
  coast.value='2';relief.value='1'
  const seed=Math.random()
- let land
+ const ctx=canvas.getContext('2d')
+ ctx.scale(4,4)
+ const base=document.createElement('canvas')
+ base.width=base.height=N
+ const surface=base.getContext('2d')
+ const pixels=surface.createImageData(N,N)
+ let land,choices
  function preview(){
-  land=generateLand(region.value,+relief.value,+coast.value,seed)
-  const ctx=picker.querySelector('canvas').getContext('2d')
-  const pixels=ctx.createImageData(N,N)
+  const code=choices.get(style.value)??choices.values().next().value
+  land=generateLand(code,+relief.value,+coast.value,seed)
+  const {ground,h}=land.field
   for(const i of ids){
-   const level=land.field.h[i],g=land.field.ground[i]
-   pixels.data.set(g===9?[42,111,139,255]:g===3?[230,209,151,255]:g===1?[67,123,92,255]:[141+level,168+level*.5,100+level,255],i*4)
+   const shade=Math.min(42,h[i]*.4+((h[i+1]??h[i])-(h[i-1]??h[i]))*15)
+   const g=ground[i]
+   const [red,green,blue]=g===9?[106,181,185]:g===3?[244,221,167]:g===1?[136,163,85]:g===2?[164,152,127]:[170,189,105]
+   pixels.data.set([red+shade,green+shade,blue+shade,255],i*4)
   }
-  ctx.putImageData(pixels,0,0)
- }
- function setRegion(){
-  const id=region.value
-  style.value=options(id,regions[id][1])[0]
-  preview()
+  surface.putImageData(pixels,0,0)
+  ctx.drawImage(base,0,0)
+  // Fixed samples keep trees and ripples still when comparing reliefs.
+  for(let y=2;y<N;y+=3)for(let x=2;x<N;x+=3){
+   const i=y*N+x,offset=Math.sin(i*31)
+   if(ground[i]===9&&offset>.94){
+    ctx.fillStyle='#ecffef66'
+    ctx.fillRect(x-1,y,2+Math.cos(i),.38)
+   }
+   if(ground[i]!==1)continue
+   const u=x+offset,v=y+Math.cos(i),r=1.6+.5*offset
+   ctx.fillStyle='#47542755'
+   ctx.beginPath();ctx.ellipse(u+.8,v+.8,r*1.35,r*.8,.4,0,Math.PI*2);ctx.fill()
+   ctx.fillStyle=offset>0?'#63874a':'#527646'
+   ctx.beginPath();ctx.arc(u,v-.5,r,0,Math.PI*2);ctx.fill()
+   ctx.fillStyle='#a9c86a88'
+   ctx.beginPath();ctx.arc(u-.38,v-1,r*.64,0,Math.PI*2);ctx.fill()
+  }
  }
  function setCountry(){
-  region.replaceChildren()
-  for(const [id,[,lat]] of Object.entries(regions))if(id.split('-')[0]===country.value){
-   region.add(new Option((labels[id]||id)+' · '+styles[options(id,lat)[0]].name,id))
-  }
-  if(country.value==='FR')region.value='FR-29'
-  region.parentElement.hidden=region.length===1
-  setRegion()
+  choices=localStyles(country.value)
+  style.replaceChildren()
+  for(const id of choices.keys())style.add(new Option(styles[id].name,id))
+  const others=document.createElement('optgroup')
+  others.label=en?'Other styles':'Autres styles'
+  for(const [id,item] of Object.entries(styles))if(!choices.has(id))others.append(new Option(item.name,id))
+  style.append(others)
+  preview()
  }
- for(const [id,item] of Object.entries(styles))style.add(new Option(item.name,id))
- country.onchange=setCountry;region.onchange=setRegion
- coast.onchange=relief.onchange=preview
+ country.onchange=setCountry
+ style.onchange=coast.onchange=relief.onchange=preview
  setCountry()
  root.querySelector('[data-create]').onclick=()=>onCreate({...land,style:style.value})
 }

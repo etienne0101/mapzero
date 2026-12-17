@@ -403,7 +403,7 @@ export function drawTree(emit,id,x,y,z,s,seed,detailed=true){
    emit(BOX,x,y-.15,z,.07*s,.45*s,.07*s,trunk,0,0,'near')
    const c=w*s
    for(let k=0;k<3;k++)emit(CONE,x,y+(.12+k*.27)*s,z,c*(1-k*.24),(.55-k*.06)*s,c*(1-k*.24),k%2?leaf:mix(leaf,0x000000,.08),turn+k,0,'near')
-   emit(CONE,x,y-.05,z,c*.6,1.15*s,c*.6,leaf,0,0,'far');break
+   emit(CONE,x,y+.08*s,z,c*.94,1.04*s,c*.94,leaf,turn,0,'far');break
   }
   case 'pine':{
    const lean=(seed-.5)*.18

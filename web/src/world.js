@@ -1,3 +1,4 @@
+import {language} from './labels.js'
 import {keySlot,personalStyle} from './atlasKey.js'
 import {voyages} from './fleet.js'
 import maplibregl from 'maplibre-gl'
@@ -17,7 +18,7 @@ function boatIcon(){
  x.fillStyle='#c24730';x.fillRect(20,14,4,7)
  return x.getImageData(0,0,w,h)
 }
-export async function globe(onPick,onZoom,onCamp){
+export async function globe(onPick,onError,onCamp){
  const key=sessionStorage.getItem(keySlot)
  const preset=import.meta.env.VITE_MAPTILER_STYLE
  if(!key&&!preset)throw Error('No atlas configured')
@@ -26,10 +27,10 @@ export async function globe(onPick,onZoom,onCamp){
  const keep=['Background','Glacier','Scrub','Wood','Forest','Grass','Sand','Hillshade','Contour','Contour index','Waterway','Waterway intermittent','Water','Water intermittent','Reef']
  style.layers=style.layers.filter(l=>keep.includes(l.id))
  for(const l of style.layers){
-  if(l.id==='Background')l.paint['background-color']='#bdb996'
-  if(l.id==='Water')l.paint['fill-color']=['interpolate',['linear'],['zoom'],1,'#12364d',7,'#28627a',13,'#478595']
+  if(l.id==='Background')l.paint['background-color']='#dbcb9e'
+  if(l.id==='Water')l.paint['fill-color']=['interpolate',['linear'],['zoom'],1,'#65acb6',7,'#69b1ba',13,'#76bdbb']
   if(l.id==='Hillshade')Object.assign(l.paint,{'hillshade-shadow-color':'#243934','hillshade-highlight-color':'#fff3d5','hillshade-exaggeration':.56})
-  if(['Forest','Wood'].includes(l.id))l.paint['fill-color']='#68835b'
+  if(['Forest','Wood'].includes(l.id))l.paint['fill-color']='#91a467'
  }
  delete style.sprite
  delete style.glyphs
@@ -38,13 +39,25 @@ export async function globe(onPick,onZoom,onCamp){
  delete style.sources.landform
  delete style.sources['ocean-rgb']
  style.projection={type:'globe'}
- style.sky={'atmosphere-blend':['interpolate',['linear'],['zoom'],0,1,5,0],'sky-color':'#0b2136','horizon-color':'#98cce2','fog-color':'#d3dfd4','horizon-fog-blend':.35,'fog-ground-blend':.18}
+ style.sky={'atmosphere-blend':['interpolate',['linear'],['zoom'],0,1,5,0],'sky-color':'#f8f0dd','horizon-color':'#fff3ce','fog-color':'#d3dfd4','horizon-fog-blend':.35,'fog-ground-blend':.18}
  style.sources.elevation={...style.sources.terrain_rgb}
+ const home=[4,42]
+ const regionalZoom=5
  let opening=1.3
- const map=new maplibregl.Map({container:'map',style,center:[11,35],zoom:opening,minZoom:0,maxZoom:16,maxPitch:68,pitch:0,bearing:0,attributionControl:false,pixelRatio:Math.min(devicePixelRatio,1.6)})
+ const map=new maplibregl.Map({container:'map',style,center:home,zoom:opening,minZoom:0,maxZoom:16,maxPitch:0,dragRotate:false,touchPitch:false,doubleClickZoom:false,attributionControl:false,
+  locale:language==='fr'?{'NavigationControl.ZoomIn':'Zoom avant','NavigationControl.ZoomOut':'Zoom arrière','Map.Title':'Carte','AttributionControl.ToggleAttribution':'Afficher les crédits'}:{},
+  pixelRatio:Math.min(devicePixelRatio,1.6)})
  map.addControl(new maplibregl.AttributionControl({compact:true,}))
- map.addControl(new maplibregl.NavigationControl({visualizePitch:true}),'bottom-right')
- map.setPadding({left:innerWidth>760&&!document.body.classList.contains('intro')?335:0,top:55,right:0,bottom:0})
+ map.touchZoomRotate.disableRotation()
+ map.keyboard.disableRotation()
+ map.addControl(new maplibregl.NavigationControl({showCompass:false}),'bottom-right')
+ function approach(center){
+  map.flyTo({center,zoom:6.5,duration:950})
+ }
+ function reset(){
+  map.stop().jumpTo({center:home,zoom:1.3,bearing:0,pitch:0})
+  frame()
+ }
  // Estimate the projected limb along an eastward great circle. This
  // follows MapLibre's camera, including its padding, without private APIs.
  const halo=document.createElement('div')
@@ -66,10 +79,13 @@ export async function globe(onPick,onZoom,onCamp){
   return r
  }
  function frame(){
-  const w=innerWidth>760&&!document.body.classList.contains('intro')?innerWidth-355:innerWidth-26
-  const target=Math.min(innerHeight-153,w)*.45
-  map.setPadding({left:innerWidth>760&&!document.body.classList.contains('intro')?335:0,top:innerWidth>760?80:0,right:0,bottom:innerWidth>760?0:120})
-  if(map.getZoom()>2.1||map.getPitch()||!map.getContainer().clientWidth)return
+  const {clientWidth:w,clientHeight:h}=map.getContainer()
+  if(!w||!h)return
+  const stacked=w<=760&&h>500
+  const padding={left:stacked?0:Math.min(346,Math.round(w*.41)),top:70,right:stacked?0:48,bottom:stacked?Math.min(286,Math.round(h*.41)):32}
+  const target=Math.min(h-padding.top-padding.bottom,w-padding.left-padding.right)*.46
+  map.setPadding(padding)
+  if(map.getZoom()>2.1)return
   for(let j=0;j<3;j++){
    const r=orbital()
    if(!r)break
@@ -77,20 +93,30 @@ export async function globe(onPick,onZoom,onCamp){
    map.setZoom(opening)
   }
  }
+ // Fit a typical camp in the uncovered part of the map at this latitude.
+ function preview(center,area){
+  const {clientWidth:w,clientHeight:h}=map.getContainer()
+  const {left,right,top,bottom}=map.getPadding()
+  const reserved=left===0?Math.max(0,304-bottom):0
+  const span=Math.max(120,Math.min(w-left-right,h-top-bottom-reserved))
+  const circumference=40075*Math.cos(center[1]*Math.PI/180)
+  const zoom=Math.min(14,Math.log2(span*circumference/(512*1.55*Math.sqrt(area))))
+  map.flyTo({center,zoom,offset:[0,-reserved/2],duration:map.getZoom()<10?1000:450})
+ }
  map.on('move',orbital)
  map.on('resize',frame)
  let old=[],active=false,settlements=[],roads=[],shipping=[],natural=[]
  const click=e=>{
-  if(map.getZoom()<10.5){map.flyTo({center:e.lngLat,zoom:Math.min(map.getZoom()+4.5,12),duration:1250});return}
+  // Ignore clicks on the sky, where unprojection snaps to the horizon.
+  if(map.project(e.lngLat).dist(e.point)>3)return
   onPick(e.lngLat.wrap().toArray(),style)
  }
  map.on('click',click)
  map.on('zoomend',()=>{
-  onZoom(map.getZoom())
   if(active&&map.getZoom()>8&&!map.getTerrain())map.setTerrain({source:'elevation',exaggeration:1})
   if(active&&map.getZoom()<7&&map.getTerrain())map.setTerrain(null)
  })
- map.on('error',e=>{if([401,402,403,429].includes(e.error?.status))queueMicrotask(()=>onZoom(-1,e.error.status))})
+ map.on('error',e=>{if([401,402,403,429].includes(e.error?.status))queueMicrotask(()=>onError(e.error.status))})
  const empty={type:'FeatureCollection',features:[]}
  map.once('load',()=>{
   active=true
@@ -114,7 +140,7 @@ export async function globe(onPick,onZoom,onCamp){
   borders()
   map.addSource('boundary',{type:'geojson',data:empty})
   map.addLayer({id:'claim',type:'fill',source:'boundary',filter:['==','$type','Polygon'],paint:{'fill-color':'#f5d989','fill-opacity':.27,'fill-antialias':false}})
-  map.addLayer({id:'line',type:'line',source:'boundary',filter:['==','$type','LineString'],paint:{'line-color':'#fff1ad','line-width':2.5}})
+  map.addLayer({id:'line',type:'line',source:'boundary',filter:['==','$type','LineString'],paint:{'line-color':'#985321','line-width':2.5}})
   map.addLayer({id:'bridge',type:'line',source:'boundary',filter:['has','bridge'],paint:{'line-color':'#783b22','line-width':5}})
  })
  function show(site,center){
@@ -182,5 +208,5 @@ export async function globe(onPick,onZoom,onCamp){
   }
   sailing=requestAnimationFrame(step)
  }
- return {map,pins,show,style,fleet,dispose(){clearTimeout(sailing);cancelAnimationFrame(sailing);map.remove()},get opening(){return opening}}
+ return {map,pins,show,style,fleet,reset,approach,preview,get regional(){return map.getZoom()>=regionalZoom},dispose(){clearTimeout(sailing);cancelAnimationFrame(sailing);map.remove()},get opening(){return opening}}
 }

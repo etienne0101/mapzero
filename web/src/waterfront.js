@@ -1,5 +1,6 @@
 import {promenade,snapQuay,plantQuay} from './promenade.js'
 import {S,N,M,X,Y,dirs} from './land.js'
+import {crossesStreet} from './roadside.js'
 import {isStreet} from './streets.js'
 export const waterfront=id=>id==='quay'||id==='bridge'
 const distance=(a,b)=>Math.hypot(b.x-a.x,b.z-a.z)
@@ -13,7 +14,7 @@ export function freeWall(grid,cells,a,b,fortified=false){
  const dx=b.x-a.x,dz=b.z-a.z
  const at=k=>({x:a.x+dx*k,z:a.z+dz*k})
  while(t<1){
-  if(!lot?.open||cells[lot.i]&&cells[lot.i].id!=='wall')return {error:'Le mur traverse une case indisponible.'}
+  if(!lot?.open||crossesStreet(lot,cells)||cells[lot.i]&&cells[lot.i].id!=='wall')return {error:'Le mur traverse une case indisponible.'}
   let stop=1,next
   for(const e of lot.edges){
    const u=e.q.x-e.p.x,v=e.q.z-e.p.z,det=dx*v-dz*u

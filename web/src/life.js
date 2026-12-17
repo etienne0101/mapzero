@@ -61,15 +61,18 @@ function figures(scene){
  // Notables (ids from 300000) wear dark tailored coats and dresses, with a
  // top hat or a parasol, so the rich quarters read at a glance.
  const finery=[0x1f2a44,0x4a1f2b,0x2c3b2e,0x5e4a86,0x7a2f3f,0xe8dcc4]
- function walker(id,phase,detail,sit,purpose,pushing=false){
+ function walker(id,phase,detail,sit,purpose,pushing=false,signal=0){
   const notable=!purpose&&id>=300000
-  const dress=purpose==='guard'?0x9c3036:purpose==='sailor'?0x214766:purpose==='artisan'?0xa96736:purpose==='promenade'?finery[id%finery.length]:null
-  const swing=Math.sin(phase)*(1-sit),bob=.004*Math.abs(swing)-.013*sit,coat=dress??(notable?finery[id%finery.length]:coats[id%coats.length]),face=skin[id%skin.length]
+  const dress=purpose==='furtive'?0x3e3847:purpose==='guard'?0x9c3036:purpose==='sailor'?0x214766:purpose==='artisan'?0xa96736:purpose==='promenade'?finery[id%finery.length]:null
+  const swing=signal?0:Math.sin(phase)*(1-sit),bob=.004*Math.abs(swing)-.013*sit,coat=dress??(notable?finery[id%finery.length]:coats[id%coats.length]),face=skin[id%skin.length]
   round(0,.009,0,.09,.008,.061,0x60563b)
   box(0,.105+bob,0,.052,.064,.039,coat,.061)
   round(0,.157+bob,.006,.048,.054,.048,face)
   if(!detail&&!sit){box(0,.048,0,.035,.08,.032,leather);return}
-  if(purpose==='guard'){
+  if(purpose==='furtive'){
+   round(0,.174+bob,-.006,.067,.061,.067,0x332e39)
+   box(0,.137+bob,.023,.061,.018,.014,0x563744)
+  }else if(purpose==='guard'){
    part(2,0,.182+bob,0,.066,.026,.065,0x384652)
    box(0,.198+bob,0,.013,.034,.035,0xd99e39)
    box(0,.105+bob,.021,.055,.012,.01,0xf1c66d)
@@ -109,11 +112,16 @@ function figures(scene){
   }
   box(0,.13+bob,.005,.052,.01,.046,id%4?linen:0xd68c48)
   for(const sign of [-1,1]){
-   const step=sign*swing,lift=Math.max(0,sign*Math.cos(phase))*(1-sit)
+   const step=sign*swing,lift=signal?0:Math.max(0,sign*Math.cos(phase))*(1-sit)
    const knee=.012*step+.009*lift
    box(sign*.013,.061+bob,knee+.026*sit,.019,.048,.021,0x374459,-step*.49-lift*.34-sit*1.52)
    box(sign*.013,.03+.01*lift,knee+.011*step-.009*lift+.049*sit,.017,.042,.019,0x364153,-step*.48+lift*.51)
    box(sign*.013,.012+.014*lift,.025*step+.006+.054*sit,.021,.016,.033,leather)
+   if(signal&&sign===1){
+    box(.035,.126,.031,.02,.065,.02,coat,-1.36-signal*.7)
+    round(.035,.121+signal*.036,.063,.022,.029,.015,face)
+    continue
+   }
    if(pushing){
     box(sign*.033,.107+bob,.021,.017,.068,.019,coat,-.83)
     round(sign*.033,.085,.05,.019,.019,.021,face)
@@ -250,7 +258,7 @@ function figures(scene){
     wagon(trip.person,step,p.stride,trip.cargo,zoom>.56)
    }else{
     size*=1+(1-p.sit)*((trip.person%6)-2)*.036
-    walker(trip.person,step,zoom>.56,p.sit,trip.purpose)
+    walker(trip.person,step,zoom>.56,p.sit,trip.purpose,false,p.signal)
    }
   },
   finish(){
@@ -414,7 +422,20 @@ export function life({root,peaks,horizon,focus,camp,game,grid,scene,renderer,cam
    return {label,gate,arrow,link}
   })
  }
+ const questions=[]
+ const advice='Ce lieu est trop visible. Place-le au fond d’une impasse fermée, avec quatre cases bâties de chaque côté. Les gardes découragent les clients, sauf les notables.'
+ function clearQuestions(){
+  for(const {button} of questions)button.remove()
+  questions.length=0
+ }
  function layout(){
+  for(const {button,i} of questions){
+   const {x,z}=grid.lots[i]
+   point.set(x,sample(x,z)+.72+(camp.cells[i]?.h??1)*.5,z).project(camera)
+   button.hidden=heat||camera.zoom<.39||Math.abs(point.x)>.94||Math.abs(point.y)>.9
+   button.style.left=(point.x+1)*50+'%'
+   button.style.top=(1-point.y)*50+'%'
+  }
   for(const {label,gate:g,arrow} of signs){
    if(g.water)continue
    point.set(g.x,sample(g.x,g.z)+.57,g.z).project(camera)
@@ -426,13 +447,15 @@ export function life({root,peaks,horizon,focus,camp,game,grid,scene,renderer,cam
    label.style.left=(point.x+1)*50+'%';label.style.top=(1-point.y)*50+'%'
   }
  }
+ let night=false
  function status(){
-  const hour=clockHour(time),minutes=Math.floor(hour*6)*10
+  const hour=night?(20+time*8/cycle)%24:clockHour(time),minutes=Math.floor(hour*6)*10
   const title=String(Math.floor(minutes/60)).padStart(2,'0')+' h '+String(minutes%60).padStart(2,'0')
   if(previous===title)return
   previous=title
   get('.period').textContent=title
-  if(plan.trips.length)get('small').textContent=(plan.urban.event?plan.urban.event+' · ':'')+plan.employed+' / '+camp.pop+' en emploi · '+plan.carts+' convois'
+  if(night)get('small').textContent='Vie nocturne'
+  else if(plan.trips.length)get('small').textContent=(plan.urban.event?plan.urban.event+' · ':'')+plan.employed+' / '+camp.pop+' en emploi · '+plan.carts+' convois'
   get('.period').title=get('small').textContent+' · Passer au créneau suivant'
   get('small').title='Habitants affectés à un emploi accessible. Journée animée indépendante du bouton Jour suivant.'
  }
@@ -458,6 +481,20 @@ export function life({root,peaks,horizon,focus,camp,game,grid,scene,renderer,cam
   const urban=neighbourhood?.()??urbanPlan(camp,grid,game.day)
   const oldPlan=plan
   plan=trafficPlan(camp,grid,game,gates,urban)
+  clearQuestions()
+  for(const {i,exposed} of plan.privateVenues){
+   if(!exposed||questions.length>=24)continue
+   const button=document.createElement('button')
+   button.className='lane-tip';button.textContent='?';button.title=advice
+   button.setAttribute('aria-label',advice)
+   button.setAttribute('aria-expanded','false')
+   button.onclick=()=>{
+    const open=button.getAttribute('aria-expanded')!=='true'
+    button.setAttribute('aria-expanded',String(open))
+    button.textContent=open?advice:'?'
+   }
+   root.append(button);questions.push({button,i})
+  }
   for(const key in camp.cells){
    const i=+key
    if(camp.cells[i].id==='pedestrian'&&camp.cells[i].profile>=2)continue
@@ -468,11 +505,12 @@ export function life({root,peaks,horizon,focus,camp,game,grid,scene,renderer,cam
     const [tx,tz]=grid.at(i,...offset(side,a,b))
     for(const s of [-1,1]){
      const [x,z]=grid.at(i,...offset(side,a+s*.092,b))
-     diners.push({x,z,score:area?.score??30,event:area?.event,demand,y:sample(x,z),angle:Math.atan2(tx-x,tz-z),seed:i+diners.length})
+     diners.push({x,z,venue:camp.cells[grid.lots[i].neighbors[side]].id,score:area?.score??30,event:area?.event,demand,y:sample(x,z),angle:Math.atan2(tx-x,tz-z),seed:i+diners.length})
     }
    }
   }
   plan.skip=rideSample(plan.trips)
+  plan.night.skip=rideSample(plan.night.trips)
   // Preserve steering and pedal phase across unrelated construction edits.
   if(oldPlan){
    const key=t=>[t.person,t.start,t.vehicle,t.path[0],t.path.at(-1),t.length].join('/')
@@ -520,6 +558,10 @@ export function life({root,peaks,horizon,focus,camp,game,grid,scene,renderer,cam
  const motion=new WeakMap(),delayed=new Set()
  let moved=-Infinity,shown=null
  function show(rebuild=false,light=false){
+  if(night!==(climate.dark.value>=.5)){
+   night=!night
+   delayed.clear();previous='';status()
+  }
   if(rebuild){
    waves=!!surf?.update(camera)
    if((waves||climate.active())&&!frame)frame=requestAnimationFrame(tick)
@@ -543,7 +585,17 @@ export function life({root,peaks,horizon,focus,camp,game,grid,scene,renderer,cam
    people.actor({...p,sit:0,stride:time*.34,yaw:p.yaw+(phase>1?Math.PI:0)},p.y,{person:k,purpose:'guard'},camera.zoom)
    visible++
   }
-  const scheduled=plan.schedule[Math.floor(time)]
+  if(camera.zoom>.245&&!heat)for(const [j,i] of plan.posts){
+   if(visible>=maxActors)break
+   const {x,z}=grid.lots[j],door=grid.lots[i],y=sample(x,z)+.013
+   point.set(x,y,z).project(camera)
+   if(Math.abs(point.x)>1.04||Math.abs(point.y)>1.04)continue
+   const yaw=Math.atan2(x-door.x,z-door.z)+.53*Math.sin(time*.79+i)
+   people.actor({x,z,yaw,stride:0,sit:0,signal:calm?.5:.51+.49*Math.sin(time*2.3+j)},y,{person:j,purpose:'guard'},camera.zoom)
+   visible++
+  }
+  const active=night?plan.night:plan
+  const scheduled=active.schedule[Math.floor(time)]
   // Give people already on screen priority when the crowd budget is full.
   let candidates=scheduled
   if(!heat&&camera.zoom>.245&&scheduled.length>maxActors){
@@ -565,7 +617,7 @@ export function life({root,peaks,horizon,focus,camp,game,grid,scene,renderer,cam
   }
   if(camera.zoom>.245&&!heat)for(const trip of candidates){
    if(visible>=maxActors)break
-   if(plan.skip.has(trip))continue
+   if(active.skip.has(trip))continue
    const p=position(trip,time)??(delayed.has(trip)?position(trip,time,trip.length):null)
    if(!p)continue
    const height=p.deck??sample(p.x,p.z)
@@ -589,7 +641,7 @@ export function life({root,peaks,horizon,focus,camp,game,grid,scene,renderer,cam
   }
   if(!heat&&!light)for(const seat of onscreen){
    if(visible>=maxActors)break
-   if(occupiedSeat(seat,clockHour(time))){people.diner(seat,time);visible++}
+   if(night?seat.venue==='bar'?seat.seed%3!==0:seat.venue==='restaurant'&&time<cycle*.4&&seat.seed%3===0:occupiedSeat(seat,clockHour(time))){people.diner(seat,time);visible++}
   }
   sound?.listen(actors,paused)
   if(!waves&&!climate.active()&&!old&&!visible&&!rebuild)return
@@ -603,7 +655,7 @@ export function life({root,peaks,horizon,focus,camp,game,grid,scene,renderer,cam
  let pace=16.7,previousFrame=0
  function tick(t){
   frame=0
-  if(!climate.active()&&(paused||!waves&&!plan.trips.length&&!diners.length&&!rounds.length))return
+  if(!climate.active()&&(paused||!waves&&!plan.trips.length&&!plan.night.trips.length&&!plan.posts.size&&!diners.length&&!rounds.length))return
   frame=requestAnimationFrame(tick)
   // Figures move at 60 fps while frames keep pace, and fall back to
   // 30 fps on a loaded or hot machine. The town stays cached.
@@ -629,7 +681,7 @@ export function life({root,peaks,horizon,focus,camp,game,grid,scene,renderer,cam
  }
  get('.period').onclick=()=>{
   const hour=clockHour(time)
-  time=atHour([8,12,17,19].find(h=>h>hour+.1)??6.8);status();draw()
+  time=night?(time+cycle/4)%cycle:atHour([8,12,17,19].find(h=>h>hour+.1)??6.8);status();draw()
  }
  atlas.onchange=()=>{
   heat=!!atlas.value
@@ -690,7 +742,7 @@ export function life({root,peaks,horizon,focus,camp,game,grid,scene,renderer,cam
    return ''
   },
   dispose(){
-   cancelAnimationFrame(frame);hud.remove()
+   cancelAnimationFrame(frame);hud.remove();clearQuestions()
    if(pending)(idle?cancelIdleCallback:clearTimeout)(pending)
    for(const s of signs)s.label.remove()
    sound?.dispose();people.dispose();background.dispose();climate.dispose();surf?.dispose()

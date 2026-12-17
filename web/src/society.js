@@ -7,7 +7,7 @@ import {cloisters} from './courtyard.js'
 // Workers per storey of each workplace. Shops carry their own figure.
 export const jobTable={port:5,saw:4,quarry:5,kiln:4,school:3,paper:3,library:3,iron:4,gold:5,college:6}
 // Notable households drawn to the town per storey of a prestige employer.
-export const prestige={college:1,jeweler:1,bank:2,notary:1,post:.5}
+export const prestige={fence:1,brothel:1,college:1,jeweler:1,bank:2,notary:1,post:.5}
 // Households a noble residence offers per storey.
 const seats={manor:1,castle:2}
 // People per makeshift shelter, and the most shelters a camp tolerates.

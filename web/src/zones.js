@@ -1,4 +1,6 @@
-export const gardens={vegetable:'Potager',formal:'Ornemental',wild:'Espace naturel'}
+import {crossesStreet} from './roadside.js'
+
+export const gardens={vineyard:'Vignes',vegetable:'Potager',formal:'Ornemental',wild:'Espace naturel'}
 export const monuments={
  cathedral:'Cathédrale',plaza:'Place piétonne',greek:'Temple grec',egyptian:'Temple égyptien',
  mosque:'Mosquée',totem:'Totem',hindu:'Temple hindou',buddhist:'Temple bouddhiste',
@@ -23,6 +25,7 @@ const names={
  maya:['Autel maya','Petit temple maya','Temple maya','Grande pyramide maya'],
  greatLibrary:['Salle de lecture','Bibliothèque','Grande bibliothèque','Bibliothèque monumentale'],
  museum:['Galerie','Musée de quartier','Musée','Grand musée'],
+ vineyard:['Vignes','Vignoble','Domaine viticole','Grand domaine viticole'],
  vegetable:['Carré potager','Potager','Jardin maraîcher','Domaine maraîcher'],
  formal:['Parterre','Jardin ornemental','Parc ornemental','Grand parc paysager'],
  wild:['Bosquet','Espace naturel','Parc naturel','Réserve naturelle']
@@ -31,7 +34,7 @@ export const tier=area=>area>=64?3:area>=16?2:area>=6?1:0
 export const maxSpan=12
 export function zoneName({kind,width,depth}){
  const area=gardens[kind]?width*depth:Math.min(maxSpan,width)*Math.min(maxSpan,depth)
- return names[kind][tier(area)]
+ return names[kind][kind==='arch'&&Math.min(width,depth)===1&&Math.max(width,depth)>=3?Math.max(2,tier(area)):tier(area)]
 }
 // A larger reservation keeps the main structure at its maximum size.
 // Overflow lots form an annex with its own dimensions and tier.
@@ -66,6 +69,7 @@ export function zonePlan(grid,cells,a,b,id,kind,unit){
  for(let v=0;v<depth;v++)for(let u=0;u<width;u++){
   const l=grid.lotAt(left+u,top+v)
   if(!l?.open||cells[l.i])error='La zone doit être entièrement libre et constructible.'
+  else if(crossesStreet(l,cells))error='La rue traverse ce terrain. Décale la zone d’une case.'
   if(l)lots.push(l.i)
  }
  const count=width*depth,days=Math.min(100,4+count)

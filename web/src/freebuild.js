@@ -1,5 +1,5 @@
 import {groundProfile} from './foundations.js'
-import {terrace} from './roadside.js'
+import {terrace,crossesStreet} from './roadside.js'
 import {clearance} from './commerce.js'
 import {garrison} from './defence.js'
 import {build,canArch} from './game.js'
@@ -90,6 +90,7 @@ export function porchDraft(game,camp,grid,id,path,fill=false,bases,height,sample
   const wall=sides.findIndex(j=>cells[j])
   return wall<0?1:(wall+1)%2
  }
+ if(!fill&&ids.some(i=>crossesStreet(grid.lots[i],cells)))return {error:'La rue traverse ce terrain. Décale la zone d’une case.'}
  if(source&&!canArch(source))return {error:'Choisis un bâtiment ou un terrain libre'}
  function open(i,direction){
   const c=cells[i]={...cells[i]},gap=clearance(c)

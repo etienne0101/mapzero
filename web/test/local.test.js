@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {generateLand} from '../src/localLand.js'
+import {generateLand,localStyles} from '../src/localLand.js'
 import {C,shape,enlarge,neighbours} from '../src/land.js'
 import {defaults} from '../src/game.js'
 import {DataUtils} from 'three'
@@ -11,6 +11,21 @@ import source from '../public/regions.json' with {type:'json'}
 
 test('every regional code is available without downloading the atlas',()=>{
  assert.deepEqual(Object.keys(regions).sort(),[...new Set(source.map(r=>r[0]))].sort())
+})
+test('country choices keep a local climate and suggest each regional style once',()=>{
+ const france=localStyles('FR')
+ assert.deepEqual(france.entries().next().value,['breton','FR-29'])
+ assert.equal(france.get('alsace'),'FR-67')
+ assert.equal(localStyles('CA').get('quebec'),'CA-QC')
+ assert.ok(localStyles('IT').has('tuscan'))
+ for(const country of new Set(Object.keys(regions).map(code=>code.split('-')[0]))){
+  const choices=localStyles(country)
+  assert.ok(choices.size>0)
+  for(const code of choices.values()){
+   assert.ok(regions[code])
+   assert.equal(code.split('-')[0],country)
+  }
+ }
 })
 test('all nine local layouts support founding and expansion, with isolated sites',()=>{
  for(let coast=0;coast<3;coast++)for(let relief=0;relief<3;relief++){

@@ -13,9 +13,9 @@ export const profiles={
 export const districts=['Les Jardins','Quartier latin','La Marine','Les Halles','Les Ateliers','Les Prés','Les Beaux Quartiers','Le Parvis','Le Faubourg']
 const events=['Marché des producteurs','Fête du port','Journée des étudiants','Salon des artisans','Soirée des lanternes','Grande foire','Promenade du dimanche']
 const clamp=x=>Math.max(0,Math.min(100,Math.round(x)))
-const kind=id=>id==='college'||id==='school'||id==='library'?1:id==='port'||id==='marina'||id==='quay'?2:
- ['saw','kiln','iron','quarry','gold','paper'].includes(id)?4:id==='pasture'?5:
- shops[id]?.prestige||id==='manor'||id==='castle'?6:shops[id]?3:id==='monument'?7:id==='garden'||id==='flowerDeck'?0:8
+const kind=id=>id==='college'||id==='school'||id==='library'||id==='doctor'?1:id==='port'||id==='marina'||id==='quay'?2:
+ ['saw','kiln','iron','quarry','gold','paper','distillery','brewery'].includes(id)?4:id==='pasture'?5:
+ shops[id]?.prestige||id==='manor'||id==='castle'?6:shops[id]?3:['monument','playhouse','parish','abbey'].includes(id)?7:id==='garden'||id==='flowerDeck'?0:8
 
 // Compute the local surroundings once per edit, independently of the
 // animated crowd. Each source reaches at most two rings of neighbours.
@@ -82,11 +82,12 @@ export function urbanPlan(c,grid,day=1){
   p.shop=clamp(14+trade+access+p.central*.32+leisure*.48-noise*.38)
   p.visit=clamp(12+leisure+green*.72+p.water+access*.6+trade*.48-noise*.5)
   p.score=clamp((p.home+p.shop+p.visit)/3)
-  const max=Math.max(...p.votes)
-  p.type=max?p.votes.indexOf(max):8
+  let max=0
+  p.type=8
+  for(let k=0;k<p.votes.length;k++)if(p.votes[k]>max){max=p.votes[k];p.type=k}
   p.name=districts[p.type]
   p.strength=max
-  delete p.votes
+  p.votes=null
  }
  return {areas,host,event:host?eventName:null}
 }

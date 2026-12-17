@@ -1,52 +1,189 @@
-// Deliberately no SDK, autocapture, cookies, replay or request proxy.
-// An absent project token or region means zero PostHog traffic.
-export function insights({token,region,language,compact,store,privacy,send=fetch}){
+import {catalog} from './game.js'
+
+// Only allow game constants and counters across the analytics boundary.
+// Feedback is a separate, explicitly submitted message with a fresh ID.
+const key='mapzero.metrics'
+// PostHog sessions need UUIDv7. Keep the random variant and 74 random
+// bits from a v4 UUID, replacing only the timestamp and version fields.
+function sessionId(time){
+ const hex=time.toString(16).padStart(12,'0')
+ return hex.slice(0,8)+'-'+hex.slice(8)+'-7'+crypto.randomUUID().slice(15)
+}
+const count=n=>Number.isSafeInteger(n)&&n>=0?n:undefined
+const terrain=value=>value==='generated'?'generated':'atlas'
+const simple=new Set(['save_failed','save_imported','save_exported','workshop_opened','stats_opened',
+ 'logistics_opened','architecture_changed','camp_expanded','camp_removed','undo','redo','custom_terrain_selected'])
+function properties(event,p){
+ if(simple.has(event))return {}
+ switch(event){
+ case 'game_opened':return {returning:!!p.returning,day:count(p.day)}
+ case 'day_advanced':return {day:count(p.day),camps:count(p.camps),population:count(p.population)}
+ case 'camp_founded':return {terrain:terrain(p.terrain),number:count(p.number)}
+ case 'camp_entered':return {terrain:terrain(p.terrain),load_ms:count(p.load_ms),
+  source:['new','restore','expand','switch'].includes(p.source)?p.source:'open'}
+ case 'terrain_preview':return {terrain:terrain(p.terrain),result:p.result==='ok'?'ok':'blocked'}
+ case 'atlas_failed':return {reason:[401,403].includes(p.status)?'authorization':[402,429].includes(p.status)?'quota':'unavailable'}
+ case 'save_import_failed':return {reason:p.reason==='storage'?'storage':'invalid'}
+ case 'weather_changed':
+  if(['clear','rain','snow','clouds','storm','frost','aurora'].includes(p.weather))return {weather:p.weather}
+ }
+}
+
+export function insights({token,region,language,compact,store,privacy,send=fetch,gameState,
+ production=false,now=Date.now}){
  const configured=/^phc_[a-zA-Z0-9_-]+$/.test(token)&&['eu','us'].includes(region)
- const key='mapzero.metrics',canMeasure=configured&&!privacy
- let user=canMeasure&&store.getItem(key),queue=[],timer,first=false
+ const canMeasure=configured&&!privacy&&!!globalThis.crypto?.randomUUID
  const id=()=>crypto.randomUUID()
- let session=user?id():null
- const message=(event,distinct_id,properties)=>({event,timestamp:new Date().toISOString(),properties:{
-  distinct_id,$geoip_disable:true,$process_person_profile:false,language,layout:compact?'compact':'wide',...properties
- }})
- async function post(batch){
+ const pending=new Set(),errors=new Set()
+ let user,session,started,last,first,queue=[],timer
+ function message(event,distinct_id,props,time=now()){
+  return {uuid:id(),event,timestamp:new Date(time).toISOString(),properties:{
+   distinct_id,$geoip_disable:true,$process_person_profile:false,app:'plop.town',schema_version:2,
+   environment:production?'production':'development',language:language==='fr'?'fr':'en',
+   layout:compact?'compact':'wide',...props
+  }}
+ }
+ async function post(batch,signal){
   const r=await send('https://'+region+'.i.posthog.com/batch/',{
    method:'POST',body:JSON.stringify({api_key:token,batch}),keepalive:true,credentials:'omit',
-   headers:{'Content-Type':'application/json'},referrerPolicy:'no-referrer',signal:AbortSignal.timeout(10000)
+   headers:{'Content-Type':'application/json'},referrerPolicy:'no-referrer',signal
   })
-  if(!r.ok)throw Error('PostHog')
+  if(!r.ok)throw Object.assign(Error('PostHog'),{permanent:r.status>=400&&r.status<500&&![408,429].includes(r.status)})
+ }
+ // A single bounded retry reuses event UUIDs and timestamps for deduplication.
+ async function deliver(job){
+  const controller=new AbortController()
+  job.controller=controller
+  const timeout=setTimeout(()=>controller.abort(),10000)
+  try{
+   await post(job.batch,controller.signal)
+  }catch(error){
+   if(pending.has(job)&&!job.retry&&!error?.permanent){
+    job.retry=setTimeout(()=>deliver(job),5000)
+    return
+   }
+  }finally{clearTimeout(timeout)}
+  pending.delete(job)
  }
  function flush(){
   clearTimeout(timer);timer=null
-  if(user&&queue.length)post(queue.splice(0)).catch(()=>{})
+  if(!user||!queue.length)return
+  const job={batch:queue}
+  queue=[]
+  if(pending.size>=4)return
+  pending.add(job)
+  return deliver(job)
  }
- function track(event,props={}){
-  if(!user)return
-  const previous=queue.at(-1)
-  if(event==='build_action'&&previous?.event===event&&previous.properties.tool===props.tool&&previous.properties.result===props.result){
-   previous.properties.count++;return
+ function activity(){
+  const time=now()
+  if(!session||time<last||time-last>=1800000||time-started>=86400000){
+   session=sessionId(time);started=time;first=false;errors.clear()
   }
-  queue.push(message(event,user,{session_id:session,...props}))
+  last=time
+ }
+ function enqueue(event,props){
+  queue.push(message(event,user,{$session_id:session,session_id:session,...props},last))
   timer??=setTimeout(flush,20000)
   if(queue.length>=24)flush()
  }
+ function track(event,props={}){
+  if(!user)return
+  const safe=properties(event,props)
+  if(!safe)return
+  activity()
+  enqueue(event,safe)
+ }
+ function reset(){
+  user=session=null;queue=[];errors.clear()
+  clearTimeout(timer);timer=null
+  for(const job of pending){
+   clearTimeout(job.retry)
+   job.controller.abort()
+  }
+  pending.clear()
+ }
+ function start(value,consent){
+  user=value
+  activity()
+  if(consent)enqueue('metrics_enabled',{})
+  if(gameState){
+   track('game_opened',gameState())
+   if(production)enqueue('$pageview',{$current_url:'https://plop.town/',$host:'plop.town',$pathname:'/'})
+  }
+ }
+ function sync(){
+  if(!canMeasure)return
+  let value
+  try{value=store.getItem(key)}catch{}
+  if(value===user)return
+  reset()
+  if(/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(value))start(value,false)
+ }
+ sync()
  return {
   configured,canMeasure,enabled:()=>!!user,flush,track,
-  optIn(yes){
-   if(!canMeasure)return
-   if(yes){user=id();session=id();store.setItem(key,user);track('metrics_enabled')}
-   else{user=null;queue=[];first=false;flush();store.removeItem(key)}
+  storageChanged(event){
+   if(event.storageArea===store&&(event.key===key||event.key===null))sync()
   },
-  build(tool,success,day){
-   if(!user)return
-   if(success&&!first&&tool!=='remove'){first=true;track('first_build',{day,tool})}
-   track('build_action',{tool,result:success?'ok':'blocked',count:1})
+  optIn(yes){
+   if(!canMeasure||!!user===yes)return
+   if(!yes){
+    reset()
+    try{store.removeItem(key)}catch{}
+    return
+   }
+   const value=id()
+   try{store.setItem(key,value)}catch{return}
+   start(value,true)
+  },
+  build(tool,success,day,mode='grid'){
+   if(!user||tool!=='remove'&&!Object.hasOwn(catalog,tool))return
+   activity()
+   const result=success?'ok':'blocked'
+   mode=mode==='free'?'free':'grid'
+   if(success&&!first&&tool!=='remove'){
+    first=true
+    enqueue('first_build',{day:count(day),tool,elapsed_ms:count(last-started)})
+   }
+   const previous=queue.at(-1),p=previous?.properties
+   if(previous?.event==='build_action'&&p.$session_id===session&&p.tool===tool&&p.result===result&&p.mode===mode){
+    p.count++;return
+   }
+   enqueue('build_action',{tool,result,mode,count:1})
+  },
+  exception(source,error){
+   if(!user||!['script','promise','workshop','webgl'].includes(source))return
+   activity()
+   const type=error instanceof TypeError?'TypeError':error instanceof RangeError?'RangeError':
+    error instanceof ReferenceError?'ReferenceError':'Error'
+   const fingerprint=source+'-'+type
+   if(errors.has(fingerprint))return
+   errors.add(fingerprint)
+   enqueue('$exception',{$exception_list:[{type,value:'Plop Town '+source+' error',
+    mechanism:{type:source,handled:source==='workshop'}}],$exception_fingerprint:fingerprint})
   },
   async feedback(kind,text){
    if(!configured||!text.trim()||!['bug','idea'].includes(kind))throw Error('Invalid feedback')
-   await post([message(kind==='bug'?'bug_reported':'feature_requested',id(),{message:text.trim().slice(0,1500)})])
+   await post([message(kind==='bug'?'bug_reported':'feature_requested',id(),{message:text.trim().slice(0,1500)})],AbortSignal.timeout(10000))
   }
  }
+}
+
+export function syncControls(metrics){
+ for(const box of document.querySelectorAll('.metrics-choice input'))box.checked=metrics.enabled()
+}
+export function consentControl(container,metrics,language){
+ if(!metrics.canMeasure)return
+ const label=document.createElement('label'),box=document.createElement('input')
+ label.className='metrics-choice'
+ box.type='checkbox';box.checked=metrics.enabled()
+ box.onchange=()=>{
+  metrics.optIn(box.checked)
+  syncControls(metrics)
+ }
+ label.append(box,language==='fr'?'Partager mes actions de jeu et les erreurs techniques avec PostHog (identifiant aléatoire).':
+  'Share gameplay actions and technical errors with PostHog (random ID).')
+ container.append(label)
 }
 
 export function feedbackControls(container,metrics,language){
@@ -55,13 +192,7 @@ export function feedbackControls(container,metrics,language){
  bar.className='feedback-tools'
  bar.innerHTML='<button type="button" data-feedback="bug">'+t('Signaler un bug','Report a bug')+'</button><button type="button" data-feedback="idea">'+t('Proposer une idée','Request a feature')+'</button>'
  container.after(bar)
- if(metrics.canMeasure){
-  const label=document.createElement('label'),box=document.createElement('input')
-  box.type='checkbox';box.checked=metrics.enabled()
-  box.onchange=()=>metrics.optIn(box.checked)
-  label.append(box,t(' Partager mes actions de jeu avec PostHog (identifiant aléatoire)',' Share gameplay actions with PostHog (random ID)'))
-  bar.append(label)
- }
+ consentControl(bar,metrics,language)
  for(const button of bar.querySelectorAll('button'))button.onclick=()=>{
   const kind=button.dataset.feedback,modal=document.createElement('dialog')
   modal.className='feedback';modal.setAttribute('aria-labelledby','feedback-title')

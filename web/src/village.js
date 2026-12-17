@@ -10,7 +10,7 @@ import {textiles} from './festoons.js'
 import {pastureRect,pastures,drawPasture} from './pastures.js'
 import {patio} from './patio.js'
 import {porchDraft,alongStreet,guidedLot,buildingDraft} from './freebuild.js'
-import {terrace,outlineLot,terraceGroups,terraceFloor,furnishTerrace} from './roadside.js'
+import {terrace,crossesStreet,outlineLot,terraceGroups,terraceFloor,furnishTerrace} from './roadside.js'
 import {summits} from './sky.js'
 import {mistStrength,skyline} from './mist.js'
 import {harbour} from './harbour.js'
@@ -20,6 +20,7 @@ import {enclosures,courtPlans} from './courtyard.js'
 import {encampment} from './society.js'
 import {smooth} from './footpaths.js'
 import {berth,portLevel,portMax,portOf,wingAt} from './ports.js'
+import {eveningWeight} from './routines.js'
 import {isShop,shopLevel,shopTitle} from './commerce.js'
 import {passage,canArch} from './game.js'
 import {furnish} from './squares.js'
@@ -274,6 +275,10 @@ export function village(root,camp,onBuild,preview=false,tool=()=>({}),play){
   if(profiles[cell.id])streetscape(i,grid,cells,urban,
    (k,a,h,b,w,t,d,color,r,roll)=>put(k,x+a,h,z+b,w,t,d,color,r,roll),
    (a,b)=>altitude(x+a,z+b),(a,b,s)=>vertical?tree(b,a,s):tree(a,b,s),lamp)
+  if(target===real){
+   const side=l.neighbors.findIndex(j=>eveningWeight[cells[j]?.id])
+   if(side>=0)paint.lamp(i,[.28,0,-.28,0][side],[0,.28,0,-.28][side])
+  }
   if(cell.id==='pedestrian'&&cell.profile>=2)return
   furnish(grid,cells,i,(shape,dx,h,dz,w,t,d,c,angle)=>{
     const u=x+dx,v=z+dz
@@ -375,7 +380,7 @@ export function village(root,camp,onBuild,preview=false,tool=()=>({}),play){
  const woods=new Map(),treeTiles=new Map(),dirty=new Set()
  for(const tree of trees){
   const key=Math.floor(tree.x/12)+100*Math.floor(tree.z/12)
-  if(!woods.has(key))woods.set(key,{group:new T.Group(),list:[],x:12*Math.floor(tree.x/12)+6,z:12*Math.floor(tree.z/12)+6,detailed:false})
+  if(!woods.has(key))woods.set(key,{group:new T.Group(),list:[],switchZoom:.245+.12*rand(key),x:12*Math.floor(tree.x/12)+6,z:12*Math.floor(tree.z/12)+6,detailed:false})
   const tile=woods.get(key)
   tile.list.push(tree);dirty.add(tile)
   for(const i of tree.near){
@@ -393,6 +398,9 @@ export function village(root,camp,onBuild,preview=false,tool=()=>({}),play){
  // The whole map keeps cheap silhouettes. Only materialise the nearby
  // crowns, branches and scree. A second radius keeps panning across a
  // tile boundary from repeatedly allocating and evicting the same tile.
+ // Stagger the switch across neighbouring tiles. Rotation and adaptive
+ // pixel density must never remove both representations of a tree.
+ let forestZoom
  function forestWindow(distant){
   const {x,z}=controls.target
   const range=12+Math.hypot(camera.right,4/Math.max(.22,Math.cos(controls.getPolarAngle())))/camera.zoom
@@ -402,35 +410,41 @@ export function village(root,camp,onBuild,preview=false,tool=()=>({}),play){
    tile.detailed=detailed
    dirty.add(tile)
   }
-  if(!dirty.size)return
-  renderer.shadowMap.needsUpdate=true
-  for(const {group,list,detailed} of dirty){
-   group.userData.coarse=!detailed
-   recycle(group)
-   for(const {i,near,plants,tone} of list){
-    if(occupied.has(i)||near.some(j=>occupied.get(j)==='port'||occupied.get(j)==='boulevard'||occupied.get(j)==='span'))continue
-    let sways=false,grass=false
-    const emit=(shape,x,y,z,w,h,d,color,angle,roll,detail,stone=false)=>{
-     // Fractional tags share the existing lot attribute. Values below .5
-     // preserve the integer land-use lookup even on a large map.
-     const leaf=sways&&detail==='near'&&shape!==0&&shape!==11
-     if(detailed||detail==='far')real.add(shape,x,y,z,w,h,d,color,angle,roll,-2-i-(stone?.25:grass?.375:leaf?.125:0),detail)
-    }
-    for(const p of plants){
-     sways=!!p.species
-     grass=p.relief==='tufts'||p.relief==='tussocks'
-     if(p.limestone){if(!near.some(j=>occupied.has(j)))ledges(emit,p,sample,rand,detailed);continue}
-     if(p.rock){if(!near.some(j=>occupied.has(j)))granite(emit,p,sample,rand);continue}
-     if(p.relief&&p.s>.75&&near.some(j=>occupied.has(j)))continue
-     const y=sample(p.x,p.z)
-     if(p.species)drawTree(emit,p.species,p.x,y,p.z,p.s,p.seed,detailed)
-     else drawRelief(emit,p.relief,p.x,y,p.z,p.s,p.seed,tone,p.angle)
-    }
-   }
-   real.flush(group)
-   if(!group.parent)forest.add(group)
+  if(!dirty.size&&forestZoom===camera.zoom)return
+  forestZoom=camera.zoom
+  for(const tile of woods.values()){
+   const coarse=!tile.detailed||forestZoom<tile.switchZoom
+   if(!dirty.has(tile)&&tile.coarse===coarse)continue
+   tile.coarse=coarse
+   if(dirty.has(tile))buildTile(tile)
+   for(const mesh of tile.group.children)mesh.visible=(mesh.userData.detail==='far')===coarse
   }
   dirty.clear()
+ }
+ function buildTile({group,list,detailed}){
+  recycle(group)
+  for(const {i,near,plants,tone} of list){
+   if(occupied.has(i)||near.some(j=>occupied.get(j)==='port'||occupied.get(j)==='boulevard'||occupied.get(j)==='span'))continue
+   let sways=false,grass=false
+   const emit=(shape,x,y,z,w,h,d,color,angle,roll,detail,stone=false)=>{
+    // Fractional tags share the existing lot attribute. Values below .5
+    // preserve the integer land-use lookup even on a large map.
+    const leaf=sways&&detail==='near'&&shape!==0&&shape!==11
+    if(detailed||detail==='far')real.add(shape,x,y,z,w,h,d,color,angle,roll,-2-i-(stone?.25:grass?.375:leaf?.125:0),detail)
+   }
+   for(const p of plants){
+    sways=!!p.species
+    grass=p.relief==='tufts'||p.relief==='tussocks'
+    if(p.limestone){if(!near.some(j=>occupied.has(j)))ledges(emit,p,sample,rand,detailed);continue}
+    if(p.rock){if(!near.some(j=>occupied.has(j)))granite(emit,p,sample,rand);continue}
+    if(p.relief&&p.s>.75&&near.some(j=>occupied.has(j)))continue
+    const y=sample(p.x,p.z)
+    if(p.species)drawTree(emit,p.species,p.x,y,p.z,p.s,p.seed,detailed)
+    else drawRelief(emit,p.relief,p.x,y,p.z,p.s,p.seed,tone,p.angle)
+   }
+  }
+  real.flush(group)
+  if(!group.parent)forest.add(group)
  }
  function wallSegments(l,cell,posts){
   active=-1
@@ -717,7 +731,46 @@ export function village(root,camp,onBuild,preview=false,tool=()=>({}),play){
  const bases=new Map()
  const floorBase=i=>cells[i]&&bases.has(i)?bases.get(i):height[i]+.065
  let buildingCache=new Map()
+ // A detached extension can be drawn in its own batch until a neighbouring
+ // edit joins the roofs. Bound the number of temporary draw groups.
+ const extensions=[]
+ function detachedHomes(display){
+  if(extensions.length>=6||shelters.length||courts.length)return false
+  const added={}
+  let count=0
+  for(const key in display){
+   const i=+key
+   if(occupied.has(i))continue
+   if(display[i].id!=='home'||display[i].porch!=null)return false
+   for(const j of grid.lots[i].neighbors){
+    if(occupied.has(j)||grid.lots[j]?.neighbors.some(k=>occupied.has(k)))return false
+   }
+   added[i]=display[i];count++
+  }
+  if(!count)return false
+  const group=new T.Group(),start=shell.length,offset=owners.length
+  buildShell=true
+  const roof=architecture({...camp,cells:added},height,put,box,grid,i=>active=i,null,sample,bases,urban)
+  buildShell=false
+  if(roof){
+   const mesh=new T.Mesh(roof,roofMat)
+   mesh.castShadow=mesh.receiveShadow=true
+   group.add(mesh)
+   roofs.push(...pickSectors(roof.attributes.position.array,pickMaterial,'roof'))
+  }
+  for(const m of pickSectors(shell.slice(start),pickMaterial,'wall')){
+   const faces=m.userData.faces
+   for(let k=0;k<faces.length;k++)faces[k]+=offset
+   walls.push(m)
+  }
+  real.flush(group)
+  extensions.push(group);objects.add(group)
+  updateForest(display)
+  return true
+ }
  function refreshBuildings(){
+  for(const group of extensions){objects.remove(group);releaseGroup(group)}
+  extensions.length=0
   recycle(buildings)
   for(const m of [...walls,...roofs])m.geometry.dispose()
   walls=roofs=[];roofMesh=null;shell.length=owners.length=0
@@ -797,6 +850,11 @@ export function village(root,camp,onBuild,preview=false,tool=()=>({}),play){
   if(change!=='day'){
    harbourMain=portOf(camp);capacityLevel=harbourMain==null?0:portLevel(camp)
    const display=approaches(camp,grid)
+   paint.areas=urban.areas
+   if(change==='home'&&!dirty.size&&!styleChanged&&detachedHomes(display)){
+    renderer.shadowMap.needsUpdate=true
+    draw();return
+   }
    const hadCourts=courts.length
    courts=courtPlans(grid,display,isStreet)
    const reserved=courts.flatMap(p=>p.lots)
@@ -806,7 +864,6 @@ export function village(root,camp,onBuild,preview=false,tool=()=>({}),play){
    }
    shelters=play?.game&&!preview?encampment(play.game,camp,grid,undefined,5,clear):[]
    updateForest({...display,...Object.fromEntries([...shelters.map(s=>s.i),...reserved].map(i=>[i,{id:'shelter'}]))})
-   paint.areas=urban.areas
    paint.repaint(null,display)
    if(!isZone(change)||hadCourts||courts.length)refreshStreets(display)
    if(styleChanged||(!isZone(change)&&change!=='wall'))refreshBuildings()
@@ -892,13 +949,14 @@ export function village(root,camp,onBuild,preview=false,tool=()=>({}),play){
    }
    forestWindow(distant)
    if(far!==distant||fine!==(camera.zoom>1.12)){far=distant;fine=camera.zoom>1.12;renderer.shadowMap.needsUpdate=true}
-   if(renderer.shadowMap.needsUpdate)for(const parent of [forest,objects])parent.traverse(mesh=>{
+   if(renderer.shadowMap.needsUpdate)objects.traverse(mesh=>{
     const d=mesh.userData.detail
     if(d==='fabric')mesh.visible=!far
-    else if(d==='far')mesh.visible=far||mesh.parent.userData.coarse===true
+    else if(d==='far')mesh.visible=far
+    else if(d==='near')mesh.visible=!far
     else if(d==='fine')mesh.visible=fine&&!light
     else if(d){
-     const costly=d==='near'||mesh.geometry.getAttribute('position').count>=50
+     const costly=mesh.geometry.getAttribute('position').count>=50
      mesh.visible=!far&&(!light||!costly||mesh.parent===streets)
     }
    })
@@ -1134,7 +1192,7 @@ export function village(root,camp,onBuild,preview=false,tool=()=>({}),play){
   let text='',error=''
   target=ghost
   if(routed(id)){
-   plan=marineTool(id,t.free)?pierPlan(camp,grid,origin,end,id,sample):t.elevated?overpass(camp,grid,origin,end,id,play.game.rules.span,sample,{...play.game.rules,greenway:id==='boulevard'&&t.profile===2}):id==='wall'?freeWall(grid,cells,origin,end,t.fortified):waterfront(id)?crossing(camp,grid,origin,end,id,play.game.rules.span,excluded??=neighbours(camp,play.game.camps).blocked,t.kind):isLine(id)?traceLine(grid,cells,origin,end,id):composeStreet(grid,cells,origin,end,id,t.routeMode,t.free,id==='pedestrian'&&t.profile===3)
+   plan=marineTool(id,t.free)?pierPlan(camp,grid,origin,end,id,sample):t.elevated?overpass(camp,grid,origin,end,id,play.game.rules.span,sample,{...play.game.rules,greenway:id==='boulevard'&&t.profile===2}):id==='wall'?freeWall(grid,cells,origin,end,t.fortified):waterfront(id)?crossing(camp,grid,origin,end,id,play.game.rules.span,excluded??=neighbours(camp,play.game.camps).blocked,t.kind):isLine(id)?traceLine(grid,cells,origin,end,id):composeStreet(grid,cells,origin,end,id,t.routeMode,true,id==='pedestrian'&&t.profile===3)
    if(plan.deck&&id==='pedestrian'&&t.profile===2)plan.deck.covered=true
    if(id==='quay'&&!t.free&&plan.count)for(const {point} of Object.values(plan.patch))point.deck=sample(point.x,point.z)+.085
    if(t.profile&&plan.patch)for(const [j,cell] of Object.entries(plan.patch))
@@ -1209,7 +1267,8 @@ export function village(root,camp,onBuild,preview=false,tool=()=>({}),play){
   }
   const dock=id==='port'&&harbourMain==null&&berth(camp,grid.lots[i])
   const wing=id==='port'&&harbourMain!=null&&wingAt(camp,grid,grid.lots[i],harbourMain)
-  const free=marineTool(id,t.free)?!!end:id==='quay'?!!snapQuay(camp,grid,end):id==='port'?(dock&&!cells[i]||!!wing||cells[i]?.id==='port'&&cells[i].h<portMax):id==='remove'?!!cells[i]:(grid.lots[i]?.open||id==='pedestrian'&&t.profile===3&&grid.lots[i]?.stair||id==='cycleway'&&grid.lots[i]?.gentle)&&(!(isStreet(id)||isZone(id))||!cells[i])
+  const streetOverlap=isZone(id)&&crossesStreet(grid.lots[i],cells)
+  const free=!streetOverlap&&(marineTool(id,t.free)?!!end:id==='quay'?!!snapQuay(camp,grid,end):id==='port'?(dock&&!cells[i]||!!wing||cells[i]?.id==='port'&&cells[i].h<portMax):id==='remove'?!!cells[i]:(grid.lots[i]?.open||id==='pedestrian'&&t.profile===3&&grid.lots[i]?.stair||id==='cycleway'&&grid.lots[i]?.gentle)&&(!(isStreet(id)||isZone(id))||!cells[i]))
   const color=free||isLine(id)?0xffcc60:0xe7653f
   paint.tint.set(color);guideMat.color.set(color)
   if(e&&id==='remove'&&['wall','boulevard'].some(k=>hasEdge(cells,e,k))){
@@ -1241,7 +1300,7 @@ export function village(root,camp,onBuild,preview=false,tool=()=>({}),play){
     status.textContent=zoneName(zone)+' · '+zone.done+' / '+zone.days+' j'+(id==='remove'?' · Retirer toute la zone':'')
     if(id==='remove')paint.mark(zone.lots)
    }else if(isZone(id)&&!free){
-    status.textContent='Départ indisponible · Choisis une case libre'
+    status.textContent=streetOverlap?'La rue traverse ce terrain. Décale la zone d’une case.':'Départ indisponible · Choisis une case libre'
     status.classList.add('invalid')
    }else if(cells[i]&&id!=='nav'&&!routed(id)&&!isZone(id)){
     const c=cells[i]
@@ -1298,7 +1357,8 @@ export function village(root,camp,onBuild,preview=false,tool=()=>({}),play){
   if(!hit)return
   if(id==='path'&&tool().routeMode==='trail'&&!tool().elevated){
    const trail=improveTrail(camp,grid,hit.i)
-   if(!trail.error&&onBuild(hit.i,grid,hit.edge,trail))refresh()
+   if(trail.error)play?.blocked?.()
+   else if(onBuild(hit.i,grid,hit.edge,trail))refresh()
    return
   }
   const end=pointAt(hit,id)
@@ -1306,24 +1366,34 @@ export function village(root,camp,onBuild,preview=false,tool=()=>({}),play){
    if(!tool().elevated&&!tool().routeMode&&profiles[id]&&id!=='boulevard'&&cells[hit.i]?.id===id&&(cells[hit.i].profile??0)!==tool().profile){
     onBuild(hit.i,grid,hit.edge,{restyle:true});refresh();return
    }
-   if(id==='quay'&&!tool().free&&!snapQuay(camp,grid,end)){status.textContent='Rapproche le départ de la rive';return}
+   if(id==='quay'&&!tool().free&&!snapQuay(camp,grid,end)){play?.blocked?.();status.textContent='Rapproche le départ de la rive';return}
+   if(isZone(id)&&crossesStreet(end,cells)){
+    play?.blocked?.();status.textContent='La rue traverse ce terrain. Décale la zone d’une case.';return
+   }
    const blocked=tool().elevated?!end.open:id==='wall'?!grid.lots[end.i].open:id==='boulevard'?!end.faces.some(j=>grid.lots[j].open):
     !(end.open||id==='pedestrian'&&tool().profile===3&&end.stair||id==='cycleway'&&end.gentle)||cells[end.i]&&!(isStreet(id)&&isStreet(cells[end.i].id))
    if(!marineTool(id,tool().free)&&id!=='quay'&&blocked){
-    status.textContent='Départ indisponible';return
+    play?.blocked?.();status.textContent='Départ indisponible';return
    }
    origin=end
    if(routed(id)){highlight(null);return}
    highlight(hit);return
   }
   highlight(hit)
-  if(plan&&onBuild(hit.i,grid,hit.edge,plan)){
+  if(!plan)play?.blocked?.()
+  else if(onBuild(hit.i,grid,hit.edge,plan)){
    refresh()
    if(chain&&routed(id)){origin=end;highlight(null)}
   }
  }
  canvas.addEventListener('pointerdown',e=>{
-  if(e.pointerType==='touch'&&!e.isPrimary){start=null;return}
+  if(e.pointerType==='touch'&&!e.isPrimary){
+   // A second finger must never finish a building on another plot.
+   start=null
+   if(sketch)refresh()
+   if(painting){painting=erasing=false;play?.end()}
+   return
+  }
   if(e.button===2)right=[e.clientX,e.clientY]
   if(e.button!==0)return
   // A demolition suggestion targets one plot only. Never drag the
@@ -1369,7 +1439,7 @@ export function village(root,camp,onBuild,preview=false,tool=()=>({}),play){
    const proposal=traceBuilding(e),ids=[...sketch.path.keys()]
    sketch=start=null
    if(proposal){refresh();onBuild(ids,grid,null,{building:true,...proposal})}
-   else{const message=status.textContent;refresh();status.textContent=message;status.classList.add('invalid')}
+   else{play?.blocked?.();const message=status.textContent;refresh();status.textContent=message;status.classList.add('invalid')}
    return
   }
   if(e.button===2&&unmoved(right,e)){
