@@ -1,0 +1,11 @@
+{
+  "name": "mapzero",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-16",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "404-page",
+    "run_worker_first": ["/_audience"]
+  }
+}

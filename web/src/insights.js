@@ -1,13 +1,22 @@
 import {catalog} from './game.js'
+import {channel,pageProperties} from './audience.js'
 
 // Only allow game constants and counters across the analytics boundary.
 // Feedback is a separate, explicitly submitted message with a fresh ID.
 const key='mapzero.metrics'
+const audienceKey='mapzero.audience'
 // PostHog sessions need UUIDv7. Keep the random variant and 74 random
 // bits from a v4 UUID, replacing only the timestamp and version fields.
 function sessionId(time){
  const hex=time.toString(16).padStart(12,'0')
  return hex.slice(0,8)+'-'+hex.slice(8)+'-7'+crypto.randomUUID().slice(15)
+}
+async function sendBasic(send,source){
+ // Never fall back to a direct request to PostHog if the relay is unavailable.
+ try{
+  await send('/_audience',{method:'POST',credentials:'omit',referrerPolicy:'origin',
+   mode:'same-origin',redirect:'error',keepalive:true,headers:{'X-Plop-Source':source}})
+ }catch{}
 }
 const count=n=>Number.isSafeInteger(n)&&n>=0?n:undefined
 const terrain=value=>value==='generated'?'generated':'atlas'
@@ -30,15 +39,16 @@ function properties(event,p){
 }
 
 export function insights({token,region,language,compact,store,privacy,send=fetch,gameState,
- production=false,now=Date.now}){
+ production=false,search='',referrer='',now=Date.now}){
  const configured=/^phc_[a-zA-Z0-9_-]+$/.test(token)&&['eu','us'].includes(region)
  const canMeasure=configured&&!privacy&&!!globalThis.crypto?.randomUUID
  const id=()=>crypto.randomUUID()
  const pending=new Set(),errors=new Set()
  let user,session,started,last,first,queue=[],timer
+ let audience=false
  function message(event,distinct_id,props,time=now()){
   return {uuid:id(),event,timestamp:new Date(time).toISOString(),properties:{
-   distinct_id,$geoip_disable:true,$process_person_profile:false,app:'plop.town',schema_version:2,
+   distinct_id,$geoip_disable:true,$ip:'0.0.0.0',$process_person_profile:false,app:'plop.town',schema_version:2,
    environment:production?'production':'development',language:language==='fr'?'fr':'en',
    layout:compact?'compact':'wide',...props
   }}
@@ -106,24 +116,40 @@ export function insights({token,region,language,compact,store,privacy,send=fetch
   user=value
   activity()
   if(consent)enqueue('metrics_enabled',{})
-  if(gameState){
-   track('game_opened',gameState())
-   if(production)enqueue('$pageview',{$current_url:'https://plop.town/',$host:'plop.town',$pathname:'/'})
-  }
+  if(gameState)track('game_opened',gameState())
  }
  function sync(){
   if(!canMeasure)return
   let value
-  try{value=store.getItem(key)}catch{}
+  try{
+   value=store.getItem(key)
+   audience=production&&store.getItem(audienceKey)==null
+  }catch{audience=false}
   if(value===user)return
   reset()
   if(/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(value))start(value,false)
  }
  sync()
+ // Count the document once. Giving consent later cannot retroactively
+ // link the opening to gameplay, or add a second page view.
+ if(audience&&gameState){
+  const source=channel(search,referrer)
+  if(user)enqueue('$pageview',{...pageProperties(source),measurement:'consented'})
+  else void sendBasic(send,source)
+ }
  return {
   configured,canMeasure,enabled:()=>!!user,flush,track,
+  production,audienceEnabled:()=>audience,
+  setAudience(enabled){
+   if(!canMeasure||!production)return
+   try{
+    if(enabled)store.removeItem(audienceKey)
+    else store.setItem(audienceKey,'off')
+    audience=enabled
+   }catch{}
+  },
   storageChanged(event){
-   if(event.storageArea===store&&(event.key===key||event.key===null))sync()
+   if(event.storageArea===store&&(event.key===key||event.key===audienceKey||event.key===null))sync()
   },
   optIn(yes){
    if(!canMeasure||!!user===yes)return
@@ -171,6 +197,7 @@ export function insights({token,region,language,compact,store,privacy,send=fetch
 
 export function syncControls(metrics){
  for(const box of document.querySelectorAll('.metrics-choice input'))box.checked=metrics.enabled()
+ for(const box of document.querySelectorAll('.audience-choice input'))box.checked=metrics.audienceEnabled()
 }
 export function consentControl(container,metrics,language){
  if(!metrics.canMeasure)return
@@ -192,6 +219,15 @@ export function feedbackControls(container,metrics,language){
  bar.className='feedback-tools'
  bar.innerHTML='<button type="button" data-feedback="bug">'+t('Signaler un bug','Report a bug')+'</button><button type="button" data-feedback="idea">'+t('Proposer une idée','Request a feature')+'</button>'
  container.after(bar)
+ if(metrics.canMeasure&&metrics.production){
+  const label=document.createElement('label'),box=document.createElement('input')
+  label.className='audience-choice'
+  box.type='checkbox';box.checked=metrics.audienceEnabled()
+  box.onchange=()=>{metrics.setAudience(box.checked);syncControls(metrics)}
+  label.append(box,t('Compter les ouvertures du jeu et leur provenance dans PostHog. Sans suivi détaillé, chaque ouverture est indépendante.',
+   'Count game opens and traffic sources in PostHog. Without detailed tracking, each open is independent.'))
+  bar.append(label)
+ }
  consentControl(bar,metrics,language)
  for(const button of bar.querySelectorAll('button'))button.onclick=()=>{
   const kind=button.dataset.feedback,modal=document.createElement('dialog')

@@ -46,6 +46,7 @@ const store='mapzero.solo.1'
 const g=migrate(JSON.parse(storage.getItem(store)||'null',revive)??initial())
 localize(g)
 const metrics=insights({token:trial?'':import.meta.env.VITE_POSTHOG_TOKEN,region:import.meta.env.VITE_POSTHOG_REGION,
+ search:location.search,referrer:document.referrer,
  language,compact:compactUI.matches,store:localStorage,privacy:navigator.doNotTrack==='1'||navigator.globalPrivacyControl,
  production:import.meta.env.PROD&&location.hostname==='plop.town',gameState:()=>({returning:g.camps.length>0,day:g.day})})
 if(metrics.canMeasure){

@@ -732,8 +732,8 @@ body.mapless aside{inset:90px 0 14px;margin:auto;width:min(760px,94vw);max-heigh
  body:not(.inside,.mapless) aside .gold{font-size:15px;padding-inline:4px}
  .land-preview #name{bottom:4px}
 }
-.metrics-choice{display:flex;gap:8px;align-items:flex-start;font-size:13px;line-height:1.4;cursor:pointer;padding:6px 0}
-.metrics-choice input[type=checkbox]{flex:none;width:16px;height:16px;margin:1px 0;cursor:pointer;accent-color:#326653}
+.metrics-choice,.audience-choice{display:flex;gap:8px;align-items:flex-start;font-size:13px;line-height:1.4;cursor:pointer;padding:6px 0}
+.metrics-choice input[type=checkbox],.audience-choice input[type=checkbox]{flex:none;width:16px;height:16px;margin:1px 0;cursor:pointer;accent-color:#326653}
 body:not(.inside) aside .metrics-choice input{min-height:16px;padding:0}
 
 .inside #dock .hint:empty{display:none}

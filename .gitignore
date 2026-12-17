@@ -6,3 +6,5 @@ node_modules/
 web/dist/
 .env*
 .cloudflare/
+.wrangler/
+.dev.vars*

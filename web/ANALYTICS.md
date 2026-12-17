@@ -1,17 +1,41 @@
 # Plop Town analytics
 
-The browser sends a small [PostHog batch](https://posthog.com/docs/api/capture) only after a player opts in, or a separate message when a player explicitly submits feedback. Production requires a production build on plop.town. Use the public project token and its region as described in [the web guide](README.md). Never put a personal API key in Vite.
+The production game counts one page view per opening by default. Settings can disable future page counts independently of detailed gameplay. Trial mode, Do Not Track, Global Privacy Control and missing configuration disable both. Guides and About pages do not send these events.
+
+For an opening without saved gameplay consent the browser sends a bodyless same-origin POST to `/_audience`. It omits cookies and sends only the origin as the referrer and an allowlisted source category. Cloudflare handles the connection. The Worker creates a new [PostHog batch](https://posthog.com/docs/api/capture) with a fixed game URL, source category, fresh IDs for this opening alone, disabled profiles and geolocation, and placeholder IP headers. It never forwards the original request. A failed relay cannot trigger a direct fallback. No storage is written for this count. Turning off future views stores only `mapzero.audience=off`.
+
+For previously consented players, the single page view is part of the detailed batch instead. Opting in during a visit starts gameplay events without sending another page view or linking the basic one. The browser contacts PostHog directly for opted-in details and separately submitted feedback. Direct connections expose the network address to the recipient even with GeoIP disabled.
+
+## Deployment
+
+Deploy from web with wrangler.jsonc, the matching production Vite build, and Worker variables POSTHOG_TOKEN and POSTHOG_REGION matching the public browser project token and region. Never commit the values. Keep the assets binding and Worker routing together. Verify the root HTML, a lazy asset, a missing path and the relay. The relay returns 204 for accepted or suppressed events, 502 for upstream failures and 503 for missing configuration. An HTTP success does not establish ingestion.
+
+## Reading the counts
+
+Use **page views** for reach. Each basic view gets a different ID, including reloads. Unique visitors, sessions, bounce and retention across both populations are unreliable. Use game_opened for opted-in browsers. Keep reports for each measurement mode separate. The entry_source property groups known domains and approved utm_source labels. Direct includes missing referrers. The normalized referring domain can reflect a campaign label. No raw query, referrer path, campaign text or identifier is accepted.
+
+```sql
+SELECT properties.measurement AS mode, properties.entry_source AS source, count() AS opens
+FROM events
+WHERE timestamp >= now() - INTERVAL 24 HOUR AND event = '$pageview'
+  AND properties.app = 'plop.town' AND properties.environment = 'production'
+GROUP BY mode, source ORDER BY opens DESC
+```
+
+## Gameplay configuration
+
+Use the public project token and its region as described in [the web guide](README.md). Never put a personal API key in Vite.
 
 ## What the numbers mean
 
-Filter on `app = plop.town` and `environment = production`. Schema version 2 uses a random browser ID in the legacy `mapzero.metrics` storage entry. It survives reloads until withdrawal. Different browsers, cleared storage and renewed consent can each create new IDs. The measured population is self-selected. These figures cannot establish total traffic or the share of players who declined.
+Filter on `app = plop.town` and `environment = production`. Detailed gameplay in schema version 2 uses a random browser ID in the legacy `mapzero.metrics` storage entry. It survives reloads until withdrawal. Different browsers, cleared storage and renewed consent can each create new IDs. The measured population is self-selected. These figures cannot establish total traffic or the share of players who declined.
 
 A measured visit starts at page load with saved consent or when consent is given. Earlier actions are discarded. Each page instance gets its own [PostHog session](https://posthog.com/docs/data/sessions) with a UUIDv7 in `$session_id` and the legacy `session_id`. The next action after 30 minutes of inactivity or 24 hours starts a fresh session. Reloads and tabs are separate sessions. Language and compact/wide layout describe the page at load.
 
 | Event | Interpretation |
 | --- | --- |
 | metrics_enabled, game_opened | New consent and measured opening respectively. Returning means at least one camp exists when measurement begins. |
-| $pageview | One production page view per measured opening. Only the constant game URL is sent. |
+| $pageview | One production page view per eligible document. Basic or consented, with a normalized source. |
 | custom_terrain_selected, terrain_preview | A switch from the globe to the generator, then a terrain result (ok or blocked). Generated terrain is evaluated on creation. |
 | camp_founded, camp_entered | A camp was added, then its view initialized. Entry includes terrain, source and load_ms through view setup. This excludes first paint. |
 | first_build | First successful non-removal edit per session. elapsed_ms starts at session creation and includes idle time. |
