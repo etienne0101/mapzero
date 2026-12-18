@@ -4,7 +4,7 @@
 
 ## Start and resume
 
-Pick a region on the globe, select land to preview a site, then choose **Start camp**. The house tool is ready to use. New camps have enough wood and stone for thirty house blocks, a sawmill, a quarry and twelve dirt paths by default. Scroll or pinch for a closer view. **Reset view** restores the whole globe. **Next day** advances all camps together. You can build for as long as you like between days. The walking animation has a separate clock.
+Pick a region on the globe, select land to preview a site, then choose **Start camp**. If the spot is too cramped, nearby places with enough room appear in green. Tap one to preview it. The house tool is ready to use. New camps have enough wood and stone for thirty house blocks, a sawmill, a quarry and twelve dirt paths by default. Scroll or pinch for a closer view. **Reset view** restores the whole globe. **Next day** advances all camps together. You can build for as long as you like between days. The walking animation has a separate clock.
 
 The browser autosaves after actions and every five minutes. Reopen the same site in the same browser profile to resume. Localhost, production, private windows and other devices have separate storage. Use **Settings → Export game (.json)** to keep a copy. Settings for game rules do not create a portable save.
 

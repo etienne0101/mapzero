@@ -28,7 +28,7 @@ import {portLevel} from './ports.js'
 import {naturalPath,navigateWater} from './navigation.js'
 import {bridgeTypes} from './waterfront.js'
 import {landscape} from './biomes.js'
-import {shape,overlaps,extendToward,enlarge} from './land'
+import {shape,overlaps,extendToward,enlarge,room,roomless,project} from './land'
 import {initial,migrate,canArch,keys,capacity,production,build,reason,advance,population,bounds,applyRules,quoteLine,removeCamp} from './game'
 const $=q=>document.querySelector(q)
 const layer=$('aside'),tools=$('#tools'),dock=$('#dock'),dialog=$('#editor')
@@ -434,7 +434,12 @@ function render(){
     info('Paysage',landscape(proposal).name)+
     info('Altitude',Math.round(site.min)+' | '+Math.round(site.max)+' m')+info('Pente moyenne',num(site.slope)+' %')+info('Ponts automatiques',site.bridges.length)+
     '<p>'+center[1].toFixed(4)+'° · '+center[0].toFixed(4)+'°</p></details>'+name+btn('found',start,'gold full',needed?'disabled':'')
-  }else block+='<p class="error">'+esc(proposal.error)+'</p>'+btn('local',english?'Custom terrain':'Terrain personnalisé','full')
+  }else{
+   block+='<p class="error">'+esc(proposal.error)+'</p>'
+   if(proposal.spots?.length)block+='<p class="room-hint">'+(proposal.spots.length>1?'Les zones en vert ont assez de place. Touche-en une pour la prévisualiser.':'La zone en vert a assez de place. Touche-la pour la prévisualiser.')+'</p>'+btn('spot','Voir la place la plus proche','full gold')
+   else if(proposal.spots)block+='<p class="room-hint">Rien d’assez grand tout près. Essaie une vallée plus large.</p>'
+   block+=btn('local',english?'Custom terrain':'Terrain personnalisé','full')
+  }
  }else{
   block=saved+'<h1>'+(english?'Choose a place':'Choisis un lieu')+'</h1>'+
    '<p id="globe-hint">'+globeHint()+'</p>'+
@@ -465,11 +470,14 @@ async function pick(center,style){
  const token=++request
  world.preview(center,g.rules.area)
  proposal=null;world.show();busy=surveying;render()
+ let field
+ const free=site=>!g.camps.some(c=>!c.generated&&overlaps(center,site,c))
  try{
-  const [field,code]=await Promise.all([survey(center,style),region(center)])
+  let code
+  [field,code]=await Promise.all([survey(center,style),region(center)])
   if(request!==token)return
   const site=shape(field,g.rules)
-  if(g.camps.some(c=>!c.generated&&overlaps(center,site,c)))throw Error('Cette zone empiète sur un autre camp.')
+  if(!free(site))throw Error('Cette zone empiète sur un autre camp.')
   proposal={site,center,field,code}
   world.show(site,center)
   metrics.track('terrain_preview',{terrain:'atlas',result:'ok'})
@@ -478,6 +486,11 @@ async function pick(center,style){
   if([401,402,403,429].includes(e.status))return withoutAtlas(e.status)
   metrics.track('terrain_preview',{terrain:'atlas',result:'blocked'})
   proposal={center,error:e.message}
+  // Point to nearby places in the same survey where a whole camp fits.
+  if(field&&[...roomless,'Cette zone empiète'].some(m=>e.message.startsWith(m))){
+   proposal.spots=room(field,g.rules,{keep:free})
+   world.spots(proposal.spots,center)
+  }
  }
  finally{if(token===request){busy=false;render()}}
 }
@@ -603,6 +616,7 @@ document.addEventListener('click',async e=>{
  case 'food':case 'stats':metrics.track('stats_opened');return statistics(g,dialog,current,esc)
  case 'cancel':cancel();world?.reset();break
  case 'local':metrics.track('custom_terrain_selected');withoutAtlas();break
+ case 'spot':if(proposal?.spots?.length&&world)return pick(project(proposal.center,...proposal.spots[0].at),world.style);break
  case 'restore':return openSave()
  case 'forget':sessionStorage.removeItem(keySlot);render();break
  case 'connect':{

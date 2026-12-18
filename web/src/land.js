@@ -8,15 +8,15 @@ export function average(h,i){
 export function project(center,x,y){
  return [center[0]+x*S/(111319.49*Math.cos(center[1]*Math.PI/180)),center[1]-y*S/111319.49]
 }
-function channels(water){
+function channels(water,ox=0,oy=0){
  // Several transects must cross two distinct arms separated by dry land.
- for(const [u,v] of [[1,N],[N,1],[N+1,N-1],[N-1,N+1]]){
+ for(const [u,v] of [[[1,0],[0,1]],[[0,1],[1,0]],[[1,1],[-1,1]],[[-1,1],[1,1]]]){
   let multiple=0
   for(let b=-14;b<=14;b+=2){
    let end=-100,count=0
    for(let a=-39;a<=39;a++){
-    const i=C+u*a+v*b
-    if(water[i]){
+    const x=ox+u[0]*a+v[0]*b,y=oy+u[1]*a+v[1]*b
+    if(Math.abs(x)<=M&&Math.abs(y)<=M&&water[C+x+N*y]){
      if(a-end>3) count++
      end=a
     }
@@ -40,7 +40,7 @@ function components(mask){
  }
  return {labels,groups}
 }
-function crossings(water,labels,groups,start,target,max){
+function crossings(water,labels,groups,start,target,max,r){
  const links=[]
  for(const i of ids){
   if(labels[i]<0)continue
@@ -50,7 +50,7 @@ function crossings(water,labels,groups,start,target,max){
    while(water[j]&&Math.abs(X(j))<M&&Math.abs(Y(j))<M)j+=d
    const dist=Math.hypot(X(j)-X(i),Y(j)-Y(i))
    if(!(labels[j]>=0)||labels[j]===labels[i]||dist*S>max)continue
-   links.push({a:i,b:j,weight:dist+.22*Math.hypot(X(i),Y(i))})
+   links.push({a:i,b:j,weight:dist+.22*r(i)})
   }
  }
  links.sort((a,b)=>a.weight-b.weight)
@@ -63,29 +63,31 @@ function crossings(water,labels,groups,start,target,max){
  }
  return {included,bridges}
 }
-export function shape(field,rules){
+// The origin moves the preferred centre of the camp inside the survey, in
+// cells. Spot suggestions use it to test nearby places without new tiles.
+export function shape(field,rules,[ox,oy]=[0,0]){
  const {water,h,cover}=field, target=Math.round(rules.area*1e6/(S*S))
  const incline=new Float32Array(h.length)
  const dry=ids.filter(i=>!water[i]&&Math.abs(X(i))<M-1&&Math.abs(Y(i))<M-1)
- const r=i=>Math.hypot(X(i),Y(i))
+ const r=i=>Math.hypot(X(i)-ox,Y(i)-oy)
  let anchor=-1
  for(const i of dry){
   incline[i]=100*Math.hypot(h[i+1]-h[i-1],h[i+N]-h[i-N])/(2*S)
   if(incline[i]<=rules.slope&&(anchor<0||r(i)<r(anchor)))anchor=i
  }
  if(anchor<0||r(anchor)>22)throw Error("Aucune berge aménageable à moins de 275 m. Vise une plaine proche.")
- const branching=channels(water)
+ const branching=channels(water,ox,oy)
  const cost=new Float32Array(h.length).fill(Infinity)
  for(const i of dry){
   if(incline[i]>rules.slope||Math.abs(h[i]-h[anchor])>rules.range)continue
-  const x=Math.abs(X(i)),y=Math.abs(Y(i)),oct=Math.max(x,y,(x+y)/Math.SQRT2)
+  const x=Math.abs(X(i)-ox),y=Math.abs(Y(i)-oy),oct=Math.max(x,y,(x+y)/Math.SQRT2)
   cost[i]=.74*oct+.26*r(i)+.23*Math.abs(h[i]-h[anchor])+.23*incline[i]
  }
  function fill(limit){
   const {labels,groups}=components(cost.map(c=>Number(c<=limit)))
   const start=labels[anchor]
   if(start<0)return {land:[]}
-  const {included,bridges}=branching?crossings(water,labels,groups,start,target,rules.span):{included:new Set([start]),bridges:[]}
+  const {included,bridges}=branching?crossings(water,labels,groups,start,target,rules.span,r):{included:new Set([start]),bridges:[]}
   const land=Array.from(included).flatMap(k=>groups[k])
   return {land,bridges}
  }
@@ -106,6 +108,44 @@ export function shape(field,rules){
  const area=land.length*S*S/1e6
  const region=trees>land.length*.22?'Forêt':max-min>35||stones>land.length*.1?'Rocailles':wet>land.length*.08||water.some(Boolean)?'Alluvions':'Plaine'
  return {mask,bridges,anchor,min,max,region,trees:trees/land.length,slope:slope/land.length,area}
+}
+// When the chosen spot is too cramped, look around it inside the same survey
+// for places where a whole camp fits. Cheap counts discard most origins
+// before the full shape test, so a rejection stays quick in narrow fjords.
+export const roomless=['Surface continue insuffisante','Aucune berge aménageable']
+export function room(field,rules,{limit=3,step=12,reach=42,keep=()=>true}={}){
+ const {water,h}=field,target=Math.round(rules.area*1e6/(S*S))
+ const flat=new Uint8Array(h.length)
+ for(const i of ids)if(!water[i]&&Math.abs(X(i))<M-1&&Math.abs(Y(i))<M-1&&
+  100*Math.hypot(h[i+1]-h[i-1],h[i+N]-h[i-N])/(2*S)<=rules.slope)flat[i]=1
+ // Summed-area table of flat cells for constant time window counts.
+ const w=N+1,sum=new Int32Array(w*w)
+ for(let y=0;y<N;y++)for(let x=0;x<N;x++)sum[(y+1)*w+x+1]=flat[y*N+x]+sum[y*w+x+1]+sum[(y+1)*w+x]-sum[y*w+x]
+ const half=Math.ceil(Math.sqrt(target)*.75)
+ const count=(x,y)=>{
+  const a=Math.max(0,x+M-half),b=Math.max(0,y+M-half),c=Math.min(N,x+M+half+1),d=Math.min(N,y+M+half+1)
+  return sum[d*w+c]-sum[b*w+c]-sum[d*w+a]+sum[b*w+a]
+ }
+ const origins=[]
+ for(let y=-reach;y<=reach;y+=step)for(let x=-reach;x<=reach;x+=step)
+  if(Math.hypot(x,y)>=step&&count(x,y)>=target*.9)origins.push([x,y])
+ origins.sort((a,b)=>Math.hypot(...a)-Math.hypot(...b))
+ const found=[]
+ for(const origin of origins){
+  if(found.length>=limit)break
+  if(found.some(s=>s.site.mask[C+origin[0]+N*origin[1]]))continue
+  let site
+  try{site=shape(field,rules,origin)}catch{continue}
+  if(found.some(s=>s.site.mask[site.anchor])||!keep(site))continue
+  // Aim at the middle of the claim so a new survey there finds it again.
+  let x=0,y=0,n=0
+  for(const i of ids)if(site.mask[i]){x+=X(i);y+=Y(i);n++}
+  x/=n;y/=n
+  let at=site.anchor
+  for(const i of ids)if(site.mask[i]&&Math.hypot(X(i)-x,Y(i)-y)<Math.hypot(X(at)-x,Y(at)-y))at=i
+  found.push({site,at:[X(at),Y(at)]})
+ }
+ return found
 }
 // Flood from outside. Interior rock, lakes and steep ground belong to the
 // territory, while the construction mask continues to exclude them.

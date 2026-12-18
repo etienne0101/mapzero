@@ -657,6 +657,7 @@ body:not(.inside) aside h1{margin:0;font:normal 29px/1.15 Georgia,serif;letter-s
 body:not(.inside) aside :is(p,.row span,small,.camp span){color:#655c47}
 body:not(.inside) aside p{margin:9px 0;font-size:15px}
 body:not(.inside) aside .error{color:#8c391c}
+body:not(.inside) aside .room-hint{color:#3d6a4c}
 body:not(.inside) aside :is(button,select,input){min-height:44px;border-color:var(--edge)}
 body:not(.inside) aside :is(select,option,input){min-width:0;background:#fffef8;color:#393425}
 body:not(.inside) :is(aside,#tools,header) button:hover:not(:disabled){background:#f5e8cc}

@@ -109,7 +109,9 @@ export async function globe(onPick,onError,onCamp){
  const click=e=>{
   // Ignore clicks on the sky, where unprojection snaps to the horizon.
   if(map.project(e.lngLat).dist(e.point)>3)return
-  onPick(e.lngLat.wrap().toArray(),style)
+  // A tap inside a suggested spot previews its middle, where it fits best.
+  const spot=map.getLayer('room-fill')&&map.queryRenderedFeatures(e.point,{layers:['room-fill']})[0]
+  onPick(spot?JSON.parse(spot.properties.at):e.lngLat.wrap().toArray(),style)
  }
  map.on('click',click)
  map.on('zoomend',()=>{
@@ -138,6 +140,12 @@ export async function globe(onPick,onError,onCamp){
   map.addSource('settled',{type:'geojson',data:empty})
   map.addLayer({id:'holdings',type:'line',source:'settled',minzoom:8,paint:{'line-color':'#ffdf9d','line-width':2.3}})
   borders()
+  // Nearby spots with enough room, offered after a cramped preview.
+  map.addSource('room',{type:'geojson',data:empty})
+  map.addLayer({id:'room-fill',type:'fill',source:'room',filter:['==','$type','Polygon'],paint:{'fill-color':'#b9e3bd','fill-opacity':.34,'fill-antialias':false}})
+  map.addLayer({id:'room-line',type:'line',source:'room',filter:['==','$type','LineString'],layout:{'line-join':'round'},paint:{'line-color':'#3d7a55','line-width':2.2,'line-dasharray':[2,1.4]}})
+  map.on('mouseenter','room-fill',()=>{map.getCanvas().style.cursor='pointer'})
+  map.on('mouseleave','room-fill',()=>{map.getCanvas().style.cursor=''})
   map.addSource('boundary',{type:'geojson',data:empty})
   map.addLayer({id:'claim',type:'fill',source:'boundary',filter:['==','$type','Polygon'],paint:{'fill-color':'#f5d989','fill-opacity':.27,'fill-antialias':false}})
   map.addLayer({id:'line',type:'line',source:'boundary',filter:['==','$type','LineString'],paint:{'line-color':'#985321','line-width':2.5}})
@@ -146,12 +154,31 @@ export async function globe(onPick,onError,onCamp){
  function show(site,center){
   const src=map.getSource('boundary')
   if(!src){map.once('load',()=>show(site,center));return}
-  if(!site)return src.setData(empty)
+  if(!site){map.getSource('room')?.setData(empty);return src.setData(empty)}
   const rings=outline(site,center)
   const features=rings.map(r=>({type:'Feature',properties:{},geometry:{type:'LineString',coordinates:r}}))
   features.push({type:'Feature',properties:{},geometry:{type:'MultiPolygon',coordinates:rings.map(r=>[r])}})
   for(const b of site.bridges)features.push({type:'Feature',properties:{bridge:true},geometry:{type:'LineString',coordinates:b.map(i=>project(center,X(i),Y(i)))}})
   src.setData({type:'FeatureCollection',features})
+ }
+ // Outline each suggested spot and widen the view gently to include them.
+ function spots(list=[],center){
+  const src=map.getSource('room')
+  if(!src){if(list.length)map.once('load',()=>spots(list,center));return}
+  const features=[],xs=[center?.[0]],ys=[center?.[1]]
+  for(const {site,at} of list){
+   const rings=outline(site,center),middle=project(center,...at)
+   for(const r of rings){
+    features.push({type:'Feature',properties:{},geometry:{type:'LineString',coordinates:r}})
+    for(const [x,y] of r){xs.push(x);ys.push(y)}
+   }
+   features.push({type:'Feature',properties:{at:JSON.stringify(middle)},geometry:{type:'MultiPolygon',coordinates:rings.map(r=>[r])}})
+  }
+  src.setData({type:'FeatureCollection',features})
+  if(features.length){
+   const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches
+   map.fitBounds([[Math.min(...xs),Math.min(...ys)],[Math.max(...xs),Math.max(...ys)]],{padding:40,maxZoom:map.getZoom(),duration:reduce?0:700})
+  }
  }
  function borders(){
   map.getSource('sailing')?.setData({type:'FeatureCollection',features:shipping.filter(r=>r.path).map(r=>({type:'Feature',properties:{},geometry:{type:'LineString',coordinates:r.path}}))})
@@ -208,5 +235,5 @@ export async function globe(onPick,onError,onCamp){
   }
   sailing=requestAnimationFrame(step)
  }
- return {map,pins,show,style,fleet,reset,approach,preview,get regional(){return map.getZoom()>=regionalZoom},dispose(){clearTimeout(sailing);cancelAnimationFrame(sailing);map.remove()},get opening(){return opening}}
+ return {map,pins,show,spots,style,fleet,reset,approach,preview,get regional(){return map.getZoom()>=regionalZoom},dispose(){clearTimeout(sailing);cancelAnimationFrame(sailing);map.remove()},get opening(){return opening}}
 }
