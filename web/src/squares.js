@@ -12,6 +12,29 @@ export function offset(side,a,b){
  const u=[1,0,-1,0][side],v=[0,1,0,-1][side]
  return [b*u+a*v,b*v-a*u]
 }
+// A small stone fountain stands where four lots of the same pedestrian or
+// Roman square meet, away from the walking lines between lot centres.
+// The lowest drawn lot around that corner owns it, and no other fountain
+// may touch the same lots, so wide squares keep room to stroll.
+const fountainIds=['roman','pedestrian']
+const drawn=cell=>!(cell.id==='pedestrian'&&cell.profile>=2)
+const cornerKey=v=>v.id??v.x*4096+v.z
+function fountainCorner(cells,v){
+ const id=cells[v.faces[0]]?.id
+ return v.faces.length===4&&fountainIds.includes(id)&&v.faces.every(j=>cells[j]?.id===id)&&v.faces.some(j=>drawn(cells[j]))
+}
+export function fountain(grid,cells,i){
+ const cell=cells[i]
+ if(!fountainIds.includes(cell?.id)||!drawn(cell))return
+ const l=grid.lots[i]
+ for(const v of l.corners){
+  if(!fountainCorner(cells,v)||Math.min(...v.faces.filter(j=>drawn(cells[j])))!==i)continue
+  const near=new Set()
+  for(const j of v.faces)for(const w of grid.lots[j].corners)if(w!==v)near.add(w)
+  if([...near].some(w=>fountainCorner(cells,w)&&cornerKey(w)<cornerKey(v)))continue
+  return {x:v.x-l.x,z:v.z-l.z}
+ }
+}
 export function furniture(grid,cells,i){
  const {neighbors}=grid.lots[i],id=cells[i].id
  const plaza=square(grid,cells,i),items=[]
@@ -34,6 +57,8 @@ export function furniture(grid,cells,i){
   if(side>=0&&i%2===0&&!cells[neighbors[side]])items.push({type:'lamp',side,a:0,b:.46})
   return items
  }
+ const spring=plaza&&fountain(grid,cells,i)
+ if(spring)items.push({type:'fountain',side:0,a:0,b:0,at:[spring.x,spring.z],roman:id==='roman'})
  const sides=[0,1,2,3].filter(s=>!isStreet(cells[neighbors[s]]?.id))
  const vacant=[]
  for(const side of sides){
@@ -83,8 +108,8 @@ export function benchAt(grid,cells,i){
 
 // tree(x, z), when given, replaces the default street tree.
 export function furnish(grid,cells,i,place,tree){
- for(const {type,side,a,b,color,dining} of furniture(grid,cells,i)){
-  const [x,z]=offset(side,a,b)
+ for(const {type,side,a,b,color,dining,at,roman} of furniture(grid,cells,i)){
+  const [x,z]=at??offset(side,a,b)
   const angle=[Math.PI/2,0,-Math.PI/2,Math.PI][side]
   const part=(k,u,h,v,w,t,d,c)=>{
    const [dx,dz]=offset(side,u,v)
@@ -109,6 +134,15 @@ export function furnish(grid,cells,i,place,tree){
    box(0,-.029,0,.202,.089,.133,0xbd9571)
    part(5,0,.037,0,.229,.129,.175,0x416b31)
    for(let j=-2;j<=2;j++)part(5,j*.036,.128-.017*Math.abs(j),j%2*.036,.047,.051,.046,[0xed6860,0xffda68,0xffefca][(i+j+3)%3])
+  }else if(type==='fountain'){
+   // Roman squares get a hexagonal travertine basin, others round granite.
+   const stone=roman?0xd8c7a2:0xb8b2a6,water=0x5f9fae
+   part(roman?11:6,0,-.02,0,.4,.085,.4,stone)
+   part(6,0,-.02,0,.31,.095,.31,water)
+   part(6,0,.06,0,.07,.17,.07,stone)
+   part(6,0,.22,0,.17,.035,.17,stone)
+   part(6,0,.22,0,.13,.042,.13,water)
+   part(5,0,.25,0,.045,.06,.045,0xdff2f4)
   }else if(type==='table'){
    part(6,0,.096,0,.129,.014,.129,0xf7d89c)
    box(0,-.022,0,.024,.153,.024,iron)
