@@ -1,121 +1,16 @@
 {
   "items": [
-    {
-      "id": "globe-dots",
-      "status": "todo",
-      "priority": 1,
-      "theme": "Globe",
-      "by": "Etienne",
-      "asked": "2026-12-18",
-      "note": "Sur le globe, les noms des villes se lisent mal. Les remplacer par de petits disques ; au survol (au toucher sur mobile), une petite bulle montre le nom.",
-      "fr": "Sur le globe, les villes deviennent de petits disques : leur nom s’affiche dans une bulle au survol ou au toucher.",
-      "en": "On the globe, towns become small dots that show their name in a bubble when you hover or tap."
-    },
-    {
-      "id": "coloured-facades",
-      "status": "todo",
-      "priority": 2,
-      "theme": "Couleurs et matières",
-      "by": "Claude",
-      "asked": "2026-12-18",
-      "note": "Même traitement pour les styles où la réalité est colorée mais le jeu uniforme : façades ligures (ocres, roses, jaunes), bardeaux des Maritimes, volets de la chaux grecque. À faire après les maisons nordiques, avec le même mécanisme.",
-      "fr": "Plus de couleurs aussi sur les façades ligures, les bardeaux des Maritimes et les volets grecs.",
-      "en": "More colours on Ligurian facades, Maritime shingles and Greek shutters too."
-    },
-    {
-      "id": "style-neighbours",
-      "status": "todo",
-      "priority": 3,
-      "theme": "Styles régionaux",
-      "by": "Claude",
-      "asked": "2026-12-18",
-      "note": "Les styles nordique, madriers de l'Est, danubien, grec, géorgien, chaume et andin n'ont pas d'entrée dans `variants` (styles.js) : l'atelier propose alors « Pierre et bois » et un style lointain. Leur donner deux voisins cohérents.",
-      "fr": "L'atelier proposera des styles voisins mieux choisis en Scandinavie, en Europe de l'Est, en Grèce, en Grande-Bretagne et dans les Andes.",
-      "en": "The workshop will suggest better neighbouring styles in Scandinavia, Eastern Europe, Greece, Britain and the Andes."
-    },
-    {
-      "id": "rain-shelter",
-      "status": "todo",
-      "priority": 2,
-      "theme": "Vie et détails",
-      "by": "Claude",
-      "asked": "2026-12-18",
-      "note": "Idée citée dans AGENTS.md : sous la pluie, des passants se mettent à l'abri sous les arcades, porches et auvents. Détail visible seulement, aucune jauge.",
-      "fr": "Sous la pluie, les passants s'abritent sous les arcades et les porches.",
-      "en": "When it rains, walkers shelter under arcades and porches."
-    },
-    {
-      "id": "living-fountains",
-      "status": "todo",
-      "priority": 3,
-      "theme": "Vie et détails",
-      "by": "Claude",
-      "asked": "2026-12-18",
-      "note": "Les fontaines de places (8809edc) sont immobiles : un léger filet d'eau animé (respecter le mouvement réduit) et, de temps en temps, un passant qui s'y arrête.",
-      "fr": "De l'eau qui coule dans les fontaines et des passants qui s'y arrêtent.",
-      "en": "Water running in the fountains, and walkers who stop by them."
-    },
-    {
-      "id": "nordic-sod-roofs",
-      "status": "todo",
-      "priority": 3,
-      "theme": "Styles régionaux",
-      "by": "Claude",
-      "asked": "2026-12-19",
-      "note": "En Norvège et aux Féroé, quelques maisons à toit de gazon (torvtak) parmi les toits sombres : simple teinte verte sur le toit, pas de nouvelle géométrie.",
-      "fr": "Quelques toits de gazon sur les maisons de Norvège et des Féroé.",
-      "en": "A few grass roofs on houses in Norway and the Faroe Islands."
-    },
-    {
-      "id": "phone-check",
-      "status": "todo",
-      "priority": 3,
-      "theme": "Fluidité",
-      "by": "Claude",
-      "asked": "2026-12-18",
-      "note": "Mesurer l'ouverture et la fluidité sur un téléphone modeste (scripts/benchmark.mjs, budgets.mjs) après les ajouts récents, et alléger le détail lointain si besoin.",
-      "fr": "Une ville toujours fluide sur les téléphones modestes.",
-      "en": "Towns that stay smooth on modest phones."
-    },
-    {
-      "id": "nordic-colours",
-      "status": "done",
-      "theme": "Couleurs et matières",
-      "by": "Etienne",
-      "fr": "Des maisons nordiques de plusieurs couleurs : rouge de Falun surtout, ocre, blanc, gris-bleu et vert sapin.",
-      "en": "Nordic houses in several colours: mostly Falun red, with ochre, white, grey-blue and fir green.",
-      "done": "2026-12-19",
-      "commit": "e1eda80"
-    },
-    {
-      "id": "fountains",
-      "status": "done",
-      "theme": "Vie et détails",
-      "by": "Claude",
-      "done": "2026-12-18",
-      "commit": "8809edc",
-      "fr": "De petites fontaines en pierre là où se rejoignent les places piétonnes et romaines.",
-      "en": "Small stone fountains where pedestrian and Roman squares meet."
-    },
-    {
-      "id": "roomy-spots",
-      "status": "done",
-      "theme": "Confort de jeu",
-      "by": "Reddit",
-      "done": "2026-12-18",
-      "commit": "9da6647",
-      "fr": "Quand la place manque, le jeu entoure en vert les endroits où une ville tient en entier.",
-      "en": "When a spot is too cramped, the game outlines roomier places in green."
-    },
-    {
-      "id": "district-reasons",
-      "status": "done",
-      "theme": "Confort de jeu",
-      "by": "Reddit",
-      "done": "2026-12-18",
-      "commit": "9da6647",
-      "fr": "Les idées de quartier expliquent pourquoi chaque bâtiment est proposé.",
-      "en": "District ideas explain why each building is suggested."
-    }
+    {"id": "japanese-style", "status": "todo", "priority": 1, "by": "player", "asked": "2026-12-19", "text": "A Japanese style, with two or three regional variants."},
+    {"id": "globe-dots", "status": "todo", "priority": 1, "by": "player", "asked": "2026-12-18", "text": "Towns on the globe as small dots, named on hover or tap."},
+    {"id": "coloured-facades", "status": "todo", "priority": 2, "asked": "2026-12-18", "text": "More colours on Ligurian facades, Maritime shingles and Greek shutters."},
+    {"id": "rain-shelter", "status": "todo", "priority": 2, "asked": "2026-12-18", "text": "Walkers shelter under arcades and porches when it rains."},
+    {"id": "living-fountains", "status": "todo", "priority": 3, "asked": "2026-12-18", "text": "Running water in fountains."},
+    {"id": "style-neighbours", "status": "todo", "priority": 3, "asked": "2026-12-18", "text": "Better neighbouring styles in the workshop for Scandinavia, Eastern Europe, Greece, Britain and the Andes."},
+    {"id": "nordic-sod-roofs", "status": "todo", "priority": 3, "asked": "2026-12-19", "text": "Grass roofs on some houses in Norway and the Faroe Islands."},
+    {"id": "phone-check", "status": "todo", "priority": 3, "asked": "2026-12-18", "text": "Smooth towns on modest phones."},
+    {"id": "nordic-colours", "status": "done", "by": "player", "done": "2026-12-19", "commit": "e1eda80", "text": "Nordic houses in several colours."},
+    {"id": "fountains", "status": "done", "done": "2026-12-18", "commit": "8809edc", "text": "Stone fountains on pedestrian and Roman squares."},
+    {"id": "roomy-spots", "status": "done", "by": "player", "done": "2026-12-18", "commit": "9da6647", "text": "Roomier spots outlined in green when a site is too cramped."},
+    {"id": "district-reasons", "status": "done", "by": "player", "done": "2026-12-18", "commit": "9da6647", "text": "District ideas explain each suggested building."}
   ]
 }
