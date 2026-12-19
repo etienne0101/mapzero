@@ -35,6 +35,9 @@ const palette={
  adobe:['Adobe et terre cuite',0xd5a277,0x9c4832,0x684034,.17,'lime',false],
  creole:['Galerie créole',0xf1c989,0x666660,0x306458,.31,'balcony',false],
  andes:['Pierre andine',0xc4a27b,0x98432f,0x795738,.36,'stone',true],
+ jp:['Machiya japonais',0xece4d2,0x4b5158,0x3e2c22,.34,'frame',true],
+ hokkaido:['Tôle colorée de Hokkaido',0xe2dccd,0x3d6d8a,0x4f5b63,.46,'board',true],
+ okinawa:["Tuile rouge d'Okinawa",0xdccfb3,0xbc5a3d,0x5f4c3b,.21,'lime',false],
  local:['Pierre et bois',0xdbc29a,0x89503b,0x56402b,.34,'stone',false]
 }
 export const styles=Object.fromEntries(Object.entries(palette).map(([id,[name,wall,roof,trim,rise,kind,gable]])=>[id,{id,name,wall,roof,trim,rise,kind,gable}]))
@@ -49,7 +52,7 @@ const families={
 const countries={
  alpine:'CH LI AD',bavaria:'AT',brique:'BE',flamand:'NL',fachwerk:'LU',red:'NO SE FI IS FO DK',east:'LT LV EE RU BY UA PL',danube:'CZ SK HU SI HR RO MD RS BG BA ME AL MK XK',greek:'GR CY MT TR',england:'GB',thatch:'IE',tuscan:'SM VA MC',south:'PT',andes:'PE BO EC CL',adobe:'MX AR UY PY',creole:'BR CO VE GY SR BZ CR CU DO SV GT HT HN NI PA BS JM TT BB GD LC VC DM AG KN PR',cabin:'GL'
 }
-const variants={paris:'loire flamand',flamand:'brique paris',brique:'flamand paris',quebec:'cottage cabin',cottage:'cabin maritime',cabin:'cottage prairie',maritime:'cottage cabin',prairie:'cabin cottage',loire:'normand provence paris',alpine:'bavaria breton',alsace:'fachwerk loire',provence:'tuscan south',po:'tuscan alpine',baltic:'fachwerk flamand',bavaria:'fachwerk alpine',basque:'catalan castile',south:'castile catalan',breton:'normand loire',fachwerk:'bavaria baltic',tuscan:'po ligure',castile:'south catalan',creole:'cottage adobe'}
+const variants={paris:'loire flamand',flamand:'brique paris',brique:'flamand paris',quebec:'cottage cabin',cottage:'cabin maritime',cabin:'cottage prairie',maritime:'cottage cabin',prairie:'cabin cottage',loire:'normand provence paris',alpine:'bavaria breton',alsace:'fachwerk loire',provence:'tuscan south',po:'tuscan alpine',baltic:'fachwerk flamand',bavaria:'fachwerk alpine',basque:'catalan castile',south:'castile catalan',breton:'normand loire',fachwerk:'bavaria baltic',tuscan:'po ligure',castile:'south catalan',creole:'cottage adobe',jp:'okinawa hokkaido',hokkaido:'jp cabin',okinawa:'jp hokkaido'}
 // Decode only polygons intersecting the requested point. Older
 // cached copies of the region file still contain coordinate arrays.
 export function ring(encoded){
@@ -89,6 +92,8 @@ export function options(code='',lat=0){
  const table=families[country]||countries
  let id=Object.keys(table).find(k=>!table[k]||table[k].split(' ').includes(families[country]?part:country))
  if(country==='GB'&&lat>55)id='breton'
+ // Japan: tin roofs in snowy Hokkaido, red tiles in the Ryukyu islands.
+ if(country==='JP')id=lat>41.35?'hokkaido':lat<28.6?'okinawa':'jp'
  id??=Math.abs(lat)>50?'cabin':'local'
  const extras=variants[id]?.split(' ')||[...Object.keys(families[country]||{}),'local',Math.abs(lat)>45?'east':'provence']
  return [...new Set([id,...extras])].slice(0,id==='loire'?4:3)
