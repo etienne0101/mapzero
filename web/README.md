@@ -69,7 +69,7 @@ The region generator in scripts/regions.py simplifies [Natural Earth Admin 1](ht
 
 ## Development and privacy
 
-Run tests and [budget checks](../CONTRIBUTING.md) before submitting a change. Use `/?essai` for an isolated tab session. Production uses worker.js and the generated dist directory including _headers. Static hosting alone cannot deliver basic page counts. A GitHub push alone does not deploy the game.
+Run tests and [budget checks](../CONTRIBUTING.md) before submitting a change. Use `/?essai` for an isolated tab session. Production uses worker.js and the generated dist directory including _headers. Static hosting alone cannot deliver basic page counts. Once the repository has the CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID and VITE_MAPTILER_STYLE secrets, every green push to main publishes the game through the deploy job in .github/workflows/web.yml. Without them, that job skips.
 
 For a configured production game, basic page counts use a same-origin Cloudflare Worker. Each unlinked opening gets a fresh identifier and a coarse source. Players can turn off future counts in Settings. Players can copy a report. To configure [PostHog](https://posthog.com/docs/api/capture), set VITE_POSTHOG_TOKEN to the public project token and VITE_POSTHOG_REGION to eu or us, then rebuild. Explicit reports use bug_reported or feature_requested with message text, an independent random identifier, language and screen format.
 
