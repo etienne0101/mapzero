@@ -1,17 +1,6 @@
 {
   "items": [
     {
-      "id": "nordic-colours",
-      "status": "todo",
-      "priority": 1,
-      "theme": "Couleurs et matières",
-      "by": "Etienne",
-      "asked": "2026-12-18",
-      "note": "Le style `red` (styles.js) n'a qu'une teinte : les finitions de architecture.js ne font que l'éclaircir ou l'assombrir. Donner aux maisons une palette par maison comme le granit breton : rouge de Falun, ocre jaune, blanc, quelques gris-bleu ou vert sapin, rouge restant majoritaire.",
-      "fr": "Des maisons nordiques de plusieurs couleurs : rouge, ocre, blanc et quelques bleus.",
-      "en": "Nordic houses in several colours: red, ochre, white and a few blues."
-    },
-    {
       "id": "globe-dots",
       "status": "todo",
       "priority": 1,
@@ -67,6 +56,17 @@
       "en": "Water running in the fountains, and walkers who stop by them."
     },
     {
+      "id": "nordic-sod-roofs",
+      "status": "todo",
+      "priority": 3,
+      "theme": "Styles régionaux",
+      "by": "Claude",
+      "asked": "2026-12-19",
+      "note": "En Norvège et aux Féroé, quelques maisons à toit de gazon (torvtak) parmi les toits sombres : simple teinte verte sur le toit, pas de nouvelle géométrie.",
+      "fr": "Quelques toits de gazon sur les maisons de Norvège et des Féroé.",
+      "en": "A few grass roofs on houses in Norway and the Faroe Islands."
+    },
+    {
       "id": "phone-check",
       "status": "todo",
       "priority": 3,
@@ -76,6 +76,16 @@
       "note": "Mesurer l'ouverture et la fluidité sur un téléphone modeste (scripts/benchmark.mjs, budgets.mjs) après les ajouts récents, et alléger le détail lointain si besoin.",
       "fr": "Une ville toujours fluide sur les téléphones modestes.",
       "en": "Towns that stay smooth on modest phones."
+    },
+    {
+      "id": "nordic-colours",
+      "status": "done",
+      "theme": "Couleurs et matières",
+      "by": "Etienne",
+      "fr": "Des maisons nordiques de plusieurs couleurs : rouge de Falun surtout, ocre, blanc, gris-bleu et vert sapin.",
+      "en": "Nordic houses in several colours: mostly Falun red, with ochre, white, grey-blue and fir green.",
+      "done": "2026-12-19",
+      "commit": "e1eda80"
     },
     {
       "id": "fountains",
