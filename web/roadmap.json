@@ -1,13 +1,14 @@
 {
   "items": [
-    {"id": "japanese-style", "status": "todo", "priority": 1, "by": "player", "asked": "2026-12-19", "text": "A Japanese style, with two or three regional variants."},
     {"id": "globe-dots", "status": "todo", "priority": 1, "by": "player", "asked": "2026-12-18", "text": "Towns on the globe as small dots, named on hover or tap."},
     {"id": "coloured-facades", "status": "todo", "priority": 2, "asked": "2026-12-18", "text": "More colours on Ligurian facades, Maritime shingles and Greek shutters."},
     {"id": "rain-shelter", "status": "todo", "priority": 2, "asked": "2026-12-18", "text": "Walkers shelter under arcades and porches when it rains."},
     {"id": "living-fountains", "status": "todo", "priority": 3, "asked": "2026-12-18", "text": "Running water in fountains."},
     {"id": "style-neighbours", "status": "todo", "priority": 3, "asked": "2026-12-18", "text": "Better neighbouring styles in the workshop for Scandinavia, Eastern Europe, Greece, Britain and the Andes."},
     {"id": "nordic-sod-roofs", "status": "todo", "priority": 3, "asked": "2026-12-19", "text": "Grass roofs on some houses in Norway and the Faroe Islands."},
+    {"id": "gassho-farms", "status": "todo", "priority": 3, "asked": "2026-12-19", "text": "Steep thatched farmhouses in Japanese mountain villages."},
     {"id": "phone-check", "status": "todo", "priority": 3, "asked": "2026-12-18", "text": "Smooth towns on modest phones."},
+    {"id": "japanese-style", "status": "done", "by": "player", "done": "2026-12-19", "commit": "3737ba0", "text": "Japanese styles for Kyoto, Hokkaido and Okinawa."},
     {"id": "nordic-colours", "status": "done", "by": "player", "done": "2026-12-19", "commit": "e1eda80", "text": "Nordic houses in several colours."},
     {"id": "fountains", "status": "done", "done": "2026-12-18", "commit": "8809edc", "text": "Stone fountains on pedestrian and Roman squares."},
     {"id": "roomy-spots", "status": "done", "by": "player", "done": "2026-12-18", "commit": "9da6647", "text": "Roomier spots outlined in green when a site is too cramped."},
