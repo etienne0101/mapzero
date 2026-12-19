@@ -14,6 +14,17 @@ import {styles,options} from './styles.js'
 
 // each(group,generate,positions,colors), when given, decides for every
 // connected building whether to generate it or to reuse a cached copy.
+// Painted Nordic wooden houses: Falun red stays the most common, beside
+// yellow ochre, whitewashed boards with a few red tile roofs, grey-blue and
+// fir green. Wall, trim and an optional roof, one choice per property.
+export const nordicPaints=[
+ [0x973e2f,0xf9ecd2],[0x8c3729,0xf6ead0],[0xa2452f,0xf3e4c6],[0x93402e,0xfbf1dc],
+ [0x9b3b2c,0xf9ecd2],[0x86352a,0xefe2c7],[0x9f4632,0xf7e9cd],
+ [0xcd9c4b,0xf7ecd6],[0xd6ac5c,0xfaf2de],
+ [0xefe9dc,0x55676b],[0xf3ecdf,0x7a4a35,0x9a4a33],
+ [0x7c909b,0xf4efe4],[0x4f6b58,0xf2ead6]
+]
+export const nordicPaint=lead=>nordicPaints[(Math.imul(lead+53,0x9e3779b1)>>>16)%nordicPaints.length]
 export function architecture(camp,height,put,box,grid,setLot=()=>{},each=null,sample=null,bases=new Map(),urban=null){
  const {cells}=camp
  const style=styles[camp.style]||styles[options(camp.code,camp.center[1])[0]]
@@ -85,6 +96,7 @@ export function architecture(camp,height,put,box,grid,setLot=()=>{},each=null,sa
   const paris=style.id==='paris'&&!noble&&!works
   const flemish=style.id==='flamand'&&!noble&&!works
   const breton=id==='home'&&style.id==='breton'
+  const paint=id==='home'&&style.id==='red'?nordicPaint(lead):null
   // Pick one finish for the whole longère, including adjoining wings.
   const cottage=(Math.imul(lead+31,0x9e3779b1)>>>16)%4
   const granite=[0xa49c8d,0xa59b8a,0xc6c0b3,0xb6a795][cottage]
@@ -92,7 +104,7 @@ export function architecture(camp,height,put,box,grid,setLot=()=>{},each=null,sa
   const kind=noble||prestige&&!gothic?'ashlar':works?'log':style.kind
   const baseTrim=works?0x58331f:style.trim
   const baseWall=fort?tone(style.wall,.78):castle||manor?style.wall:prestige&&!gothic?0xeed9b3:works?0xb68053:tone(style.wall,.925+.145*seed)
-  const tiles=paris||flemish?style.roof:breton?[0x374451,0x434a57,0x414d5d,0x363e4b][cottage]:noble?style.roof:hall?tone(style.roof,.91+.18*seed):({school:0x88503d,library:0x416463,iron:0x4f4140})[id]||tone(style.roof,.875+.21*seed)
+  const tiles=paris||flemish?style.roof:breton?[0x374451,0x434a57,0x414d5d,0x363e4b][cottage]:paint?.[2]?tone(paint[2],.94+.12*seed):noble?style.roof:hall?tone(style.roof,.91+.18*seed):({school:0x88503d,library:0x416463,iron:0x4f4140})[id]||tone(style.roof,.875+.21*seed)
   const rise=breton?[.535,.48,.494,.56][cottage]:style.rise*(noble?1.14:hall?1.05+lift*.28:academic?1.04:1)*(id==='home'||noble||hall?.87+.05*form:1),stone=0x998a7b,ivory=0xefdbb8
   const courts=new Map()
   const decks=castle||fort?new Set():grid?terraces(cells,grid,group,courts):new Set(group.filter(i=>deck(cells,i)))
@@ -130,7 +142,7 @@ export function architecture(camp,height,put,box,grid,setLot=()=>{},each=null,sa
    const key=l?.col!=null?Math.floor(l.col/2)+Math.floor(l.row/2)*131:i
    const variant=id==='home'?(Math.imul(key+17,0x9e3779b1)>>>16)%3:0
    const rich=(urban?.areas.get(i)?.score??0)>=50
-   const [wall,trim]=paris?[tone(style.wall,.97+seed*.065),baseTrim]:flemish?[[0x934f38,0xb76341,0x8d4232][variant],baseTrim]:breton?[[0xeee9d9,0x455d60],[0xbcaa8e,0x546451],[0xf8f4e9,0x235998],[0xb1a99c,0x824937]][cottage]:finishes[variant]
+   const [wall,trim]=paris?[tone(style.wall,.97+seed*.065),baseTrim]:flemish?[[0x934f38,0xb76341,0x8d4232][variant],baseTrim]:breton?[[0xeee9d9,0x455d60],[0xbcaa8e,0x546451],[0xf8f4e9,0x235998],[0xb1a99c,0x824937]][cottage]:paint?[tone(paint[0],.97+.06*seed),paint[1]]:finishes[variant]
    active=i;setLot(i)
    const near=d=>adj(i,d)
    const {h}=cells[i],x=X(i),z=Y(i),top=base+h*.5+lift
