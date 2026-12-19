@@ -25,6 +25,10 @@ export const nordicPaints=[
  [0x7c909b,0xf4efe4],[0x4f6b58,0xf2ead6]
 ]
 export const nordicPaint=lead=>nordicPaints[(Math.imul(lead+53,0x9e3779b1)>>>16)%nordicPaints.length]
+// Painted tin roofs of Hokkaido houses: mostly blue, then red, green, brown
+// and slate. One colour per property.
+export const hokkaidoRoofs=[0x3d6d8a,0x35607c,0x46789a,0xa4423a,0x93392f,0x4f7a5c,0x6b4a3a,0x5b6f7d]
+export const hokkaidoRoof=lead=>hokkaidoRoofs[(Math.imul(lead+71,0x9e3779b1)>>>16)%hokkaidoRoofs.length]
 export function architecture(camp,height,put,box,grid,setLot=()=>{},each=null,sample=null,bases=new Map(),urban=null){
  const {cells}=camp
  const style=styles[camp.style]||styles[options(camp.code,camp.center[1])[0]]
@@ -97,6 +101,9 @@ export function architecture(camp,height,put,box,grid,setLot=()=>{},each=null,sa
   const flemish=style.id==='flamand'&&!noble&&!works
   const breton=id==='home'&&style.id==='breton'
   const paint=id==='home'&&style.id==='red'?nordicPaint(lead):null
+  const tin=id==='home'&&style.id==='hokkaido'?hokkaidoRoof(lead):null
+  // Machiya: straight posts without braces, wooden lattices on ground floor windows.
+  const machiya=style.id==='jp'&&!noble&&!works
   // Pick one finish for the whole longère, including adjoining wings.
   const cottage=(Math.imul(lead+31,0x9e3779b1)>>>16)%4
   const granite=[0xa49c8d,0xa59b8a,0xc6c0b3,0xb6a795][cottage]
@@ -104,7 +111,7 @@ export function architecture(camp,height,put,box,grid,setLot=()=>{},each=null,sa
   const kind=noble||prestige&&!gothic?'ashlar':works?'log':style.kind
   const baseTrim=works?0x58331f:style.trim
   const baseWall=fort?tone(style.wall,.78):castle||manor?style.wall:prestige&&!gothic?0xeed9b3:works?0xb68053:tone(style.wall,.925+.145*seed)
-  const tiles=paris||flemish?style.roof:breton?[0x374451,0x434a57,0x414d5d,0x363e4b][cottage]:paint?.[2]?tone(paint[2],.94+.12*seed):noble?style.roof:hall?tone(style.roof,.91+.18*seed):({school:0x88503d,library:0x416463,iron:0x4f4140})[id]||tone(style.roof,.875+.21*seed)
+  const tiles=paris||flemish?style.roof:breton?[0x374451,0x434a57,0x414d5d,0x363e4b][cottage]:paint?.[2]?tone(paint[2],.94+.12*seed):tin?tone(tin,.95+.1*seed):noble?style.roof:hall?tone(style.roof,.91+.18*seed):({school:0x88503d,library:0x416463,iron:0x4f4140})[id]||tone(style.roof,.875+.21*seed)
   const rise=breton?[.535,.48,.494,.56][cottage]:style.rise*(noble?1.14:hall?1.05+lift*.28:academic?1.04:1)*(id==='home'||noble||hall?.87+.05*form:1),stone=0x998a7b,ivory=0xefdbb8
   const courts=new Map()
   const decks=castle||fort?new Set():grid?terraces(cells,grid,group,courts):new Set(group.filter(i=>deck(cells,i)))
@@ -333,7 +340,7 @@ export function architecture(camp,height,put,box,grid,setLot=()=>{},each=null,sa
      for(const sign of [-1,1]){
       if(kind==='frame'){
        beam(sign*.459,.02,.046,.44,trim)
-       detail(sign*.40,.18,.29,.03,.052,trim,.501,sign*1.13)
+       if(!machiya)detail(sign*.40,.18,.29,.03,.052,trim,.501,sign*1.13)
       }else if((breton?cottage===2:variant===1)&&!wood){
        if(!same(near(sign*along),j+1))beam(sign*.469,.025,.062,.43,edge)
       }else if(!same(near(sign*along),j+1)){
@@ -366,6 +373,7 @@ export function architecture(camp,height,put,box,grid,setLot=()=>{},each=null,sa
       pane(a,sill-.023,w+.053,wh+.05,castle?stone:edge)
       detail(a,sill-.035,w+.082,.028,.106,edge,.541)
       if(manor||academic)detail(a,sill+wh+.02,w+.09,.031,.092,ivory,.537)
+      if(machiya&&!j)for(let k=-2;k<=2;k++)detail(a+k*w*.2,sill-.02,.013,wh+.04,.02,trim,.538)
       if(!noble&&!works&&bays.length===2&&kind!=='frame'&&(breton?cottage>=2:seed>.19))
        for(const s of [-1,1])detail(a+s*(w/2+.063),sill-.01,.06,wh+.02,.026,trim,.517)
      }
